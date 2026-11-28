@@ -1,4 +1,4 @@
-const CACHE_NAME = "jjvv-pwa-v1";
+const CACHE_NAME = "jjvv-pwa-v3";
 const ARCHIVOS_BASE = [
   "./",
   "./index.html",
