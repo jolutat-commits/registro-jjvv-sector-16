@@ -194,6 +194,92 @@
     }
     textarea { resize: vertical; min-height: 80px; }
 
+    /* Buscador desplegable (Combobox) de Junta de Vecinos */
+    .combo-junta {
+      position: relative;
+    }
+    .combo-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .combo-input-wrap input {
+      padding-right: 68px;
+    }
+    .combo-acciones {
+      position: absolute;
+      right: 6px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .combo-btn {
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 0.95rem;
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .combo-btn:hover { background: #e2e8f0; color: var(--text); }
+    #btn-limpiar-junta { display: none; font-size: 0.85rem; }
+    #btn-limpiar-junta.visible { display: inline-flex; }
+    .combo-lista {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+      max-height: 270px;
+      overflow-y: auto;
+      z-index: 30;
+    }
+    .combo-lista.abierta { display: block; }
+    .combo-item {
+      padding: 10px 12px;
+      cursor: pointer;
+      border-bottom: 1px solid #f1f5f9;
+      transition: background 0.12s ease;
+    }
+    .combo-item:last-child { border-bottom: none; }
+    .combo-item:hover,
+    .combo-item.activo {
+      background: #eff6ff;
+    }
+    .combo-item.seleccionado {
+      background: #dbeafe;
+    }
+    .combo-item-titulo {
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .combo-item-sub {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 2px;
+    }
+    .combo-vacio {
+      padding: 12px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #64748b;
+    }
+
     .form-grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -531,10 +617,27 @@
       <div class="card">
         <h2>Nuevo Caso Diario</h2>
         <form id="form-caso">
-          <label for="caso-junta">Junta de Vecinos *</label>
-          <select id="caso-junta" required onchange="mostrarDetalleJunta()">
-            <option value="">-- Seleccione una Junta de Vecinos --</option>
-          </select>
+          <label for="caso-junta-buscar">Junta de Vecinos *</label>
+          <div class="combo-junta" id="combo-junta-wrap">
+            <input type="hidden" id="caso-junta" value="">
+            <div class="combo-input-wrap">
+              <input
+                type="text"
+                id="caso-junta-buscar"
+                placeholder="Escribe nombre, N° o villa — o toca para desplegar..."
+                autocomplete="off"
+                role="combobox"
+                aria-expanded="false"
+                aria-autocomplete="list"
+                aria-controls="caso-junta-lista"
+              >
+              <div class="combo-acciones">
+                <button type="button" id="btn-limpiar-junta" class="combo-btn" title="Limpiar selección" aria-label="Limpiar selección" onclick="limpiarSeleccionJuntaCaso()">&#10005;</button>
+                <button type="button" id="btn-toggle-junta" class="combo-btn" title="Desplegar lista" aria-label="Desplegar lista" onclick="alternarListaJuntasCaso()">&#9662;</button>
+              </div>
+            </div>
+            <div id="caso-junta-lista" class="combo-lista" role="listbox"></div>
+          </div>
 
           <div id="info-junta-seleccionada" class="info-junta"></div>
 
@@ -842,6 +945,8 @@
   let registros = {};
   let fotoNuevoCasoBase64 = "";
   let fotoEditCasoBase64 = "";
+  let comboResultadosActuales = [];
+  let comboIndiceActivo = -1;
 
   document.getElementById("caso-fecha").value = new Date().toISOString().split("T")[0];
 
@@ -868,6 +973,8 @@
       registros = {};
       cerrarModalCaso();
       cerrarVisorFoto();
+      limpiarSeleccionJuntaCaso(false);
+      cerrarListaJuntasCaso();
       document.getElementById("tabla-juntas").innerHTML = "";
       document.getElementById("tabla-casos").innerHTML = "";
 
@@ -986,8 +1093,166 @@
     return `<a class="btn-mini btn-mini-wa" href="${url}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`;
   }
 
+  function etiquetaJunta(j) {
+    const vigencia = j.vigente || "Vigente";
+    const etiquetaNoVigente = vigencia === "No vigente" ? " [No vigente]" : "";
+    return `${j.numero} - ${j.nombre} (${j.villa_poblacion})${etiquetaNoVigente}`;
+  }
+
   // =========================================================
-  // 1B. UTILIDADES DE COMPRESIÓN Y VISOR DE FOTOS
+  // 1B. BUSCADOR DESPLEGABLE (COMBOBOX) EN REGISTRO DIARIO
+  // =========================================================
+  function actualizarBotonLimpiarJunta() {
+    const texto = document.getElementById("caso-junta-buscar").value;
+    const id = document.getElementById("caso-junta").value;
+    const btn = document.getElementById("btn-limpiar-junta");
+    btn.classList.toggle("visible", Boolean(texto || id));
+  }
+
+  function renderListaJuntasCaso(mostrarTodas = false) {
+    const listaEl = document.getElementById("caso-junta-lista");
+    const inputEl = document.getElementById("caso-junta-buscar");
+    const idSeleccionado = document.getElementById("caso-junta").value;
+    const termino = mostrarTodas ? "" : normalizarTexto(inputEl.value.trim());
+
+    const entradas = Object.entries(juntas).filter(([, j]) => {
+      if (!termino) return true;
+      const bolsa = normalizarTexto([
+        j.numero, j.nombre, j.villa_poblacion, j.direccion,
+        j.vigente || "Vigente", j.contacto_nombre
+      ].join(" "));
+      return bolsa.includes(termino);
+    });
+
+    comboResultadosActuales = entradas;
+    comboIndiceActivo = entradas.length > 0 ? 0 : -1;
+
+    if (entradas.length === 0) {
+      const msg = Object.keys(juntas).length === 0
+        ? "Aún no hay Juntas de Vecinos registradas."
+        : "No se encontraron juntas con ese nombre, número o villa.";
+      listaEl.innerHTML = `<div class="combo-vacio">${msg}</div>`;
+      return;
+    }
+
+    listaEl.innerHTML = entradas.map(([id, j], idx) => {
+      const vigencia = j.vigente || "Vigente";
+      const badgeNoVig = vigencia === "No vigente"
+        ? ` <span class="badge bg-NoVigente">No vigente</span>`
+        : "";
+      const claseSel = id === idSeleccionado ? " seleccionado" : "";
+      const claseAct = idx === comboIndiceActivo ? " activo" : "";
+
+      return `
+        <div class="combo-item${claseSel}${claseAct}" role="option" data-idx="${idx}" onclick="seleccionarJuntaCaso('${esc(id)}')">
+          <div class="combo-item-titulo">${esc(j.numero)} - ${esc(j.nombre)}${badgeNoVig}</div>
+          <div class="combo-item-sub">${esc(j.villa_poblacion)}${j.direccion ? " · " + esc(j.direccion) : ""}</div>
+        </div>`;
+    }).join("");
+  }
+
+  function abrirListaJuntasCaso(mostrarTodas = false) {
+    renderListaJuntasCaso(mostrarTodas);
+    document.getElementById("caso-junta-lista").classList.add("abierta");
+    document.getElementById("caso-junta-buscar").setAttribute("aria-expanded", "true");
+  }
+
+  function cerrarListaJuntasCaso() {
+    document.getElementById("caso-junta-lista").classList.remove("abierta");
+    document.getElementById("caso-junta-buscar").setAttribute("aria-expanded", "false");
+    comboIndiceActivo = -1;
+  }
+
+  function alternarListaJuntasCaso() {
+    const listaEl = document.getElementById("caso-junta-lista");
+    if (listaEl.classList.contains("abierta")) {
+      cerrarListaJuntasCaso();
+    } else {
+      abrirListaJuntasCaso(true);
+      document.getElementById("caso-junta-buscar").focus();
+    }
+  }
+
+  function seleccionarJuntaCaso(id) {
+    const j = juntas[id];
+    if (!j) return;
+    document.getElementById("caso-junta").value = id;
+    document.getElementById("caso-junta-buscar").value = etiquetaJunta(j);
+    actualizarBotonLimpiarJunta();
+    cerrarListaJuntasCaso();
+    mostrarDetalleJunta();
+  }
+
+  function limpiarSeleccionJuntaCaso(enfocar = true) {
+    document.getElementById("caso-junta").value = "";
+    document.getElementById("caso-junta-buscar").value = "";
+    actualizarBotonLimpiarJunta();
+    mostrarDetalleJunta();
+    if (enfocar) {
+      abrirListaJuntasCaso(true);
+      document.getElementById("caso-junta-buscar").focus();
+    }
+  }
+
+  function actualizarResaltadoCombo() {
+    const items = document.querySelectorAll("#caso-junta-lista .combo-item");
+    items.forEach((el, i) => {
+      el.classList.toggle("activo", i === comboIndiceActivo);
+      if (i === comboIndiceActivo) el.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  const inputBuscarJuntaCaso = document.getElementById("caso-junta-buscar");
+
+  inputBuscarJuntaCaso.addEventListener("focus", () => {
+    const yaSeleccionada = Boolean(document.getElementById("caso-junta").value);
+    abrirListaJuntasCaso(yaSeleccionada);
+  });
+
+  inputBuscarJuntaCaso.addEventListener("input", () => {
+    document.getElementById("caso-junta").value = "";
+    actualizarBotonLimpiarJunta();
+    mostrarDetalleJunta();
+    abrirListaJuntasCaso(false);
+  });
+
+  inputBuscarJuntaCaso.addEventListener("keydown", e => {
+    const listaAbierta = document.getElementById("caso-junta-lista").classList.contains("abierta");
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!listaAbierta) {
+        abrirListaJuntasCaso(!inputBuscarJuntaCaso.value.trim());
+        return;
+      }
+      if (comboResultadosActuales.length > 0) {
+        comboIndiceActivo = (comboIndiceActivo + 1) % comboResultadosActuales.length;
+        actualizarResaltadoCombo();
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (listaAbierta && comboResultadosActuales.length > 0) {
+        comboIndiceActivo = (comboIndiceActivo - 1 + comboResultadosActuales.length) % comboResultadosActuales.length;
+        actualizarResaltadoCombo();
+      }
+    } else if (e.key === "Enter" && listaAbierta) {
+      e.preventDefault();
+      if (comboIndiceActivo >= 0 && comboResultadosActuales[comboIndiceActivo]) {
+        seleccionarJuntaCaso(comboResultadosActuales[comboIndiceActivo][0]);
+      }
+    } else if (e.key === "Escape") {
+      cerrarListaJuntasCaso();
+    }
+  });
+
+  document.addEventListener("click", e => {
+    const wrap = document.getElementById("combo-junta-wrap");
+    if (wrap && !wrap.contains(e.target)) {
+      cerrarListaJuntasCaso();
+    }
+  });
+
+  // =========================================================
+  // 1C. UTILIDADES DE COMPRESIÓN Y VISOR DE FOTOS
   // =========================================================
   function comprimirImagen(archivo, maxLado = 800, calidad = 0.72) {
     return new Promise((resolve, reject) => {
@@ -1296,7 +1561,12 @@
   document.getElementById("form-caso").addEventListener("submit", async e => {
     e.preventDefault();
     const idJunta = document.getElementById("caso-junta").value;
-    if (!idJunta) return alert("Seleccione una Junta de Vecinos.");
+    if (!idJunta || !juntas[idJunta]) {
+      alert("Selecciona una Junta de Vecinos desde la lista desplegable.");
+      abrirListaJuntasCaso(false);
+      document.getElementById("caso-junta-buscar").focus();
+      return;
+    }
 
     const idCaso = "caso_" + Date.now();
     const nuevoCaso = {
@@ -1399,28 +1669,33 @@
   }
 
   function actualizarSelectsYTablaJuntas() {
-    const selCaso = document.getElementById("caso-junta");
     const selFiltro = document.getElementById("filtro-junta");
     const selEditCaso = document.getElementById("edit-caso-junta");
 
-    const valCaso = selCaso.value;
+    const valCaso = document.getElementById("caso-junta").value;
     const valFiltro = selFiltro.value;
 
-    selCaso.innerHTML = '<option value="">-- Seleccione una Junta de Vecinos --</option>';
     selFiltro.innerHTML = '<option value="TODAS">Todas las Juntas</option>';
     selEditCaso.innerHTML = "";
 
     Object.entries(juntas).forEach(([id, j]) => {
-      const vigencia = j.vigente || "Vigente";
-      const etiquetaNoVigente = vigencia === "No vigente" ? " [No vigente]" : "";
-      const texto = `${j.numero} - ${j.nombre} (${j.villa_poblacion})${etiquetaNoVigente}`;
-
-      selCaso.innerHTML += `<option value="${esc(id)}">${esc(texto)}</option>`;
+      const texto = etiquetaJunta(j);
       selFiltro.innerHTML += `<option value="${esc(id)}">${esc(texto)}</option>`;
       selEditCaso.innerHTML += `<option value="${esc(id)}">${esc(texto)}</option>`;
     });
 
-    if (juntas[valCaso]) selCaso.value = valCaso;
+    if (valCaso && juntas[valCaso]) {
+      document.getElementById("caso-junta-buscar").value = etiquetaJunta(juntas[valCaso]);
+    } else if (valCaso) {
+      document.getElementById("caso-junta").value = "";
+      document.getElementById("caso-junta-buscar").value = "";
+    }
+    actualizarBotonLimpiarJunta();
+
+    if (document.getElementById("caso-junta-lista").classList.contains("abierta")) {
+      renderListaJuntasCaso(Boolean(document.getElementById("caso-junta").value));
+    }
+
     if (valFiltro === "TODAS" || juntas[valFiltro]) selFiltro.value = valFiltro;
 
     renderTablaJuntas();
