@@ -42,6 +42,47 @@
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
 
+    /* Pantalla de bloqueo por clave */
+    #pantalla-bloqueo {
+      min-height: 100vh;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 55%, #2563eb 100%);
+    }
+    #pantalla-bloqueo.activa { display: flex; }
+    .login-card {
+      background: white;
+      width: 100%;
+      max-width: 390px;
+      padding: 26px 22px;
+      border-radius: 12px;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.3);
+      text-align: center;
+    }
+    .login-card h1 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+      color: var(--primary);
+    }
+    .login-card p {
+      margin: 0 0 18px;
+      font-size: 0.88rem;
+      color: #64748b;
+    }
+    .login-card label { text-align: left; }
+    .login-error {
+      color: var(--pendiente);
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-top: 8px;
+      min-height: 18px;
+    }
+
+    #app-contenido { display: none; }
+    #app-contenido.visible { display: block; }
+
     header {
       background: var(--primary);
       color: white;
@@ -63,8 +104,7 @@
       padding: 4px 10px;
       border-radius: 12px;
     }
-    #btn-instalar-pwa {
-      display: none;
+    .btn-header {
       border: 1px solid rgba(255,255,255,0.7);
       background: white;
       color: var(--primary);
@@ -74,6 +114,13 @@
       border-radius: 12px;
       cursor: pointer;
     }
+    .btn-header-lock {
+      background: rgba(15, 23, 42, 0.28);
+      color: white;
+      border-color: rgba(255,255,255,0.45);
+    }
+    .btn-header-lock:hover { background: rgba(15, 23, 42, 0.45); }
+    #btn-instalar-pwa { display: none; }
 
     .tabs {
       display: flex;
@@ -197,6 +244,32 @@
     .foto-thumb:hover { transform: scale(1.06); }
     .sin-foto { font-size: 0.78rem; color: #94a3b8; }
 
+    /* Bloque de respaldo JSON */
+    .respaldo-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .respaldo-grupo {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .respaldo-grupo select {
+      width: auto;
+      min-width: 220px;
+      padding: 9px 10px;
+      font-size: 0.88rem;
+    }
+    .respaldo-texto {
+      font-size: 0.84rem;
+      color: #475569;
+      margin: 0 0 12px;
+    }
+
     .btn-group {
       display: flex;
       gap: 8px;
@@ -225,6 +298,10 @@
     .btn-excel:hover { background: #166534; }
     .btn-pdf { background: #b91c1c; margin-top: 0; width: auto; padding: 10px 16px; font-size: 0.9rem; }
     .btn-pdf:hover { background: #991b1b; }
+    .btn-json { background: #0f766e; margin-top: 0; width: auto; padding: 10px 16px; font-size: 0.9rem; }
+    .btn-json:hover { background: #115e59; }
+    .btn-json-import { background: #334155; margin-top: 0; width: auto; padding: 10px 16px; font-size: 0.9rem; }
+    .btn-json-import:hover { background: #1e293b; }
     .btn-clear { background: #e2e8f0; color: var(--text); margin-top: 0; width: auto; padding: 10px 14px; font-size: 0.9rem; }
     .btn-clear:hover { background: #cbd5e1; }
 
@@ -269,6 +346,8 @@
       .buscador-input { max-width: 100%; }
       .filtros-acciones { justify-content: stretch; }
       .filtros-acciones .btn { flex: 1; }
+      .respaldo-grupo { width: 100%; }
+      .respaldo-grupo select, .respaldo-grupo .btn { width: 100%; }
     }
 
     .table-wrap { overflow-x: auto; }
@@ -387,222 +466,260 @@
 </head>
 <body>
 
-<header>
-  <h1>Gestión Diaria de Juntas de Vecinos</h1>
-  <div class="header-meta">
-    <div id="badge-modo">Modo Local (Sin Firebase)</div>
-    <button id="btn-instalar-pwa" type="button">Instalar App</button>
+<!-- PANTALLA DE BLOQUEO SIMPLE -->
+<div id="pantalla-bloqueo">
+  <div class="login-card">
+    <h1>Gestión de Juntas de Vecinos</h1>
+    <p>Ingresa tu clave personal para acceder a los registros.</p>
+    <form id="form-login">
+      <label for="input-clave">Clave de acceso</label>
+      <input type="password" id="input-clave" placeholder="Escribe tu clave..." autocomplete="current-password" required>
+      <div id="login-error" class="login-error"></div>
+      <button type="submit" class="btn">Ingresar</button>
+    </form>
   </div>
-</header>
-
-<div class="tabs">
-  <button class="tab-btn active" onclick="cambiarTab('registro', this)">Registro Diario</button>
-  <button class="tab-btn" onclick="cambiarTab('juntas', this)">Juntas de Vecinos</button>
-  <button class="tab-btn" onclick="cambiarTab('reportes', this)">Reportes</button>
 </div>
 
-<div class="container">
+<!-- CONTENIDO PRINCIPAL DE LA APP -->
+<div id="app-contenido">
 
-  <!-- PESTAÑA 1: REGISTRO DIARIO -->
-  <div id="tab-registro" class="section active">
-    <div class="card">
-      <h2>Nuevo Caso Diario</h2>
-      <form id="form-caso">
-        <label for="caso-junta">Junta de Vecinos *</label>
-        <select id="caso-junta" required onchange="mostrarDetalleJunta()">
-          <option value="">-- Seleccione una Junta de Vecinos --</option>
-        </select>
-
-        <div id="info-junta-seleccionada" class="info-junta"></div>
-
-        <label for="caso-fecha">Fecha *</label>
-        <input type="date" id="caso-fecha" required>
-
-        <label for="caso-categoria">Categoría *</label>
-        <select id="caso-categoria" required>
-          <option value="Alumbrado público">Alumbrado público</option>
-          <option value="Seguridad">Seguridad</option>
-          <option value="Aseo y ornato">Aseo y ornato</option>
-          <option value="Infraestructura / Calles">Infraestructura / Calles</option>
-          <option value="Social / Ayuda vecinal">Social / Ayuda vecinal</option>
-          <option value="Otro">Otro</option>
-        </select>
-
-        <label for="caso-estado">Estado *</label>
-        <select id="caso-estado" required>
-          <option value="Pendiente">Pendiente</option>
-          <option value="En gestión">En gestión</option>
-          <option value="Resuelto">Resuelto</option>
-        </select>
-
-        <label for="caso-descripcion">Descripción del caso *</label>
-        <textarea id="caso-descripcion" placeholder="Detalle el problema, dirección exacta o requerimiento..." required></textarea>
-
-        <label for="caso-foto">Foto de respaldo (opcional)</label>
-        <input type="file" id="caso-foto" accept="image/*" onchange="procesarFotoNuevoCaso(this)">
-        <div class="foto-ayuda">Puedes tomar una foto con la cámara o elegir una de la galería. Se optimiza automáticamente.</div>
-        <div id="preview-caso-foto-wrap" class="foto-preview-box">
-          <img id="preview-caso-foto" alt="Vista previa foto del caso">
-          <div>
-            <div id="preview-caso-foto-info" style="font-size:0.8rem; color:#475569; margin-bottom:6px;"></div>
-            <button type="button" class="btn-mini btn-mini-del" onclick="quitarFotoNuevoCaso()">Quitar foto</button>
-          </div>
-        </div>
-
-        <button type="submit" class="btn">Guardar Caso</button>
-      </form>
+  <header>
+    <h1>Gestión Diaria de Juntas de Vecinos</h1>
+    <div class="header-meta">
+      <div id="badge-modo">Modo Local (Sin Firebase)</div>
+      <button id="btn-instalar-pwa" class="btn-header" type="button">Instalar App</button>
+      <button id="btn-bloquear" class="btn-header btn-header-lock" type="button" onclick="bloquearApp()">Bloquear</button>
     </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="cambiarTab('registro', this)">Registro Diario</button>
+    <button class="tab-btn" onclick="cambiarTab('juntas', this)">Juntas de Vecinos</button>
+    <button class="tab-btn" onclick="cambiarTab('reportes', this)">Reportes</button>
   </div>
 
-  <!-- PESTAÑA 2: MANTENEDOR DE JUNTAS -->
-  <div id="tab-juntas" class="section">
-    <div class="card" id="card-form-junta">
-      <h2 id="titulo-form-junta">Registrar Nueva Junta de Vecinos</h2>
-      <form id="form-junta">
-        <input type="hidden" id="junta-edit-id" value="">
+  <div class="container">
 
-        <div class="form-grid-2">
-          <div>
-            <label for="junta-villa">Villa o Población *</label>
-            <input type="text" id="junta-villa" placeholder="Ej: Villa Los Aromos" required>
-          </div>
-          <div>
-            <label for="junta-numero">Número de Junta de Vecinos *</label>
-            <input type="text" id="junta-numero" placeholder="Ej: N° 15" required>
-          </div>
-        </div>
-
-        <label for="junta-nombre">Nombre de la Junta de Vecinos *</label>
-        <input type="text" id="junta-nombre" placeholder="Ej: Junta de Vecinos Los Aromos" required>
-
-        <div class="form-grid-2">
-          <div>
-            <label for="junta-direccion">Dirección de la Sede / Junta de Vecinos *</label>
-            <input type="text" id="junta-direccion" placeholder="Ej: Av. Principal 1234, esquina Pasaje 2" required>
-          </div>
-          <div>
-            <label for="junta-vigente">Vigencia de la Junta de Vecinos *</label>
-            <select id="junta-vigente" required>
-              <option value="Vigente">Vigente</option>
-              <option value="No vigente">No vigente</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-grid-2">
-          <div>
-            <label for="junta-contacto-nombre">Nombre Contacto / Directiva *</label>
-            <input type="text" id="junta-contacto-nombre" placeholder="Ej: María González (Presidenta)" required>
-          </div>
-          <div>
-            <label for="junta-contacto-telefono">Teléfono de Contacto *</label>
-            <input type="tel" id="junta-contacto-telefono" placeholder="Ej: +56 9 1234 5678" required>
-          </div>
-        </div>
-
-        <div class="btn-group">
-          <button type="submit" class="btn" id="btn-submit-junta">Agregar Junta de Vecinos</button>
-          <button type="button" class="btn btn-sec" id="btn-cancelar-junta" style="display:none;" onclick="cancelarEdicionJunta()">Cancelar</button>
-        </div>
-      </form>
-    </div>
-
-    <div class="card">
-      <div class="buscador-barra">
-        <h2>Juntas Registradas</h2>
-        <input type="search" id="buscar-junta" class="buscador-input" placeholder="Buscar por nombre, villa, N°, dirección o contacto..." oninput="renderTablaJuntas()">
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>N° JJ.VV.</th>
-              <th>Nombre / Villa</th>
-              <th>Dirección</th>
-              <th>Contacto / Directiva</th>
-              <th>Vigencia</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="tabla-juntas"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- PESTAÑA 3: REPORTES -->
-  <div id="tab-reportes" class="section">
-    <div class="stats">
-      <div class="stat-box"><span id="st-total">0</span><small>Total Casos</small></div>
-      <div class="stat-box"><span id="st-pendiente" style="color:var(--pendiente)">0</span><small>Pendientes</small></div>
-      <div class="stat-box"><span id="st-gestion" style="color:var(--gestion)">0</span><small>En gestión</small></div>
-      <div class="stat-box"><span id="st-resuelto" style="color:var(--resuelto)">0</span><small>Resueltos</small></div>
-    </div>
-
-    <div class="card">
-      <div class="filtros-grid">
-        <div>
-          <label for="filtro-texto">Buscar palabra clave</label>
-          <input type="search" id="filtro-texto" placeholder="Descripción, villa, calle, contacto..." oninput="renderReportes()">
-        </div>
-        <div>
-          <label for="filtro-junta">Junta de Vecinos</label>
-          <select id="filtro-junta" onchange="renderReportes()">
-            <option value="TODAS">Todas las Juntas</option>
+    <!-- PESTAÑA 1: REGISTRO DIARIO -->
+    <div id="tab-registro" class="section active">
+      <div class="card">
+        <h2>Nuevo Caso Diario</h2>
+        <form id="form-caso">
+          <label for="caso-junta">Junta de Vecinos *</label>
+          <select id="caso-junta" required onchange="mostrarDetalleJunta()">
+            <option value="">-- Seleccione una Junta de Vecinos --</option>
           </select>
-        </div>
-        <div>
-          <label for="filtro-vigencia">Vigencia JJ.VV.</label>
-          <select id="filtro-vigencia" onchange="renderReportes()">
-            <option value="TODAS">Todas (Vigentes y No vigentes)</option>
-            <option value="Vigente">Solo Vigentes</option>
-            <option value="No vigente">Solo No vigentes</option>
+
+          <div id="info-junta-seleccionada" class="info-junta"></div>
+
+          <label for="caso-fecha">Fecha *</label>
+          <input type="date" id="caso-fecha" required>
+
+          <label for="caso-categoria">Categoría *</label>
+          <select id="caso-categoria" required>
+            <option value="Alumbrado público">Alumbrado público</option>
+            <option value="Seguridad">Seguridad</option>
+            <option value="Aseo y ornato">Aseo y ornato</option>
+            <option value="Infraestructura / Calles">Infraestructura / Calles</option>
+            <option value="Social / Ayuda vecinal">Social / Ayuda vecinal</option>
+            <option value="Otro">Otro</option>
           </select>
-        </div>
-        <div>
-          <label for="filtro-estado">Estado del Caso</label>
-          <select id="filtro-estado" onchange="renderReportes()">
-            <option value="TODOS">Todos los estados</option>
+
+          <label for="caso-estado">Estado *</label>
+          <select id="caso-estado" required>
             <option value="Pendiente">Pendiente</option>
             <option value="En gestión">En gestión</option>
             <option value="Resuelto">Resuelto</option>
           </select>
-        </div>
-        <div>
-          <label for="filtro-desde">Fecha desde</label>
-          <input type="date" id="filtro-desde" onchange="renderReportes()">
-        </div>
-        <div>
-          <label for="filtro-hasta">Fecha hasta</label>
-          <input type="date" id="filtro-hasta" onchange="renderReportes()">
-        </div>
-      </div>
 
-      <div class="filtros-acciones">
-        <button type="button" class="btn btn-clear" onclick="limpiarFiltros()">Limpiar filtros</button>
-        <button type="button" id="btn-exportar-pdf" class="btn btn-pdf" onclick="exportarPDF()">Exportar PDF</button>
-        <button type="button" id="btn-exportar-excel" class="btn btn-excel" onclick="exportarExcel()">Exportar Excel (.xlsx)</button>
-      </div>
+          <label for="caso-descripcion">Descripción del caso *</label>
+          <textarea id="caso-descripcion" placeholder="Detalle el problema, dirección exacta o requerimiento..." required></textarea>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>JJ.VV. / Ubicación / Contacto</th>
-              <th>Categoría</th>
-              <th>Descripción</th>
-              <th>Foto</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="tabla-casos"></tbody>
-        </table>
+          <label for="caso-foto">Foto de respaldo (opcional)</label>
+          <input type="file" id="caso-foto" accept="image/*" onchange="procesarFotoNuevoCaso(this)">
+          <div class="foto-ayuda">Puedes tomar una foto con la cámara o elegir una de la galería. Se optimiza automáticamente.</div>
+          <div id="preview-caso-foto-wrap" class="foto-preview-box">
+            <img id="preview-caso-foto" alt="Vista previa foto del caso">
+            <div>
+              <div id="preview-caso-foto-info" style="font-size:0.8rem; color:#475569; margin-bottom:6px;"></div>
+              <button type="button" class="btn-mini btn-mini-del" onclick="quitarFotoNuevoCaso()">Quitar foto</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn">Guardar Caso</button>
+        </form>
       </div>
     </div>
-  </div>
 
+    <!-- PESTAÑA 2: MANTENEDOR DE JUNTAS -->
+    <div id="tab-juntas" class="section">
+      <div class="card" id="card-form-junta">
+        <h2 id="titulo-form-junta">Registrar Nueva Junta de Vecinos</h2>
+        <form id="form-junta">
+          <input type="hidden" id="junta-edit-id" value="">
+
+          <div class="form-grid-2">
+            <div>
+              <label for="junta-villa">Villa o Población *</label>
+              <input type="text" id="junta-villa" placeholder="Ej: Villa Los Aromos" required>
+            </div>
+            <div>
+              <label for="junta-numero">Número de Junta de Vecinos *</label>
+              <input type="text" id="junta-numero" placeholder="Ej: N° 15" required>
+            </div>
+          </div>
+
+          <label for="junta-nombre">Nombre de la Junta de Vecinos *</label>
+          <input type="text" id="junta-nombre" placeholder="Ej: Junta de Vecinos Los Aromos" required>
+
+          <div class="form-grid-2">
+            <div>
+              <label for="junta-direccion">Dirección de la Sede / Junta de Vecinos *</label>
+              <input type="text" id="junta-direccion" placeholder="Ej: Av. Principal 1234, esquina Pasaje 2" required>
+            </div>
+            <div>
+              <label for="junta-vigente">Vigencia de la Junta de Vecinos *</label>
+              <select id="junta-vigente" required>
+                <option value="Vigente">Vigente</option>
+                <option value="No vigente">No vigente</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label for="junta-contacto-nombre">Nombre Contacto / Directiva *</label>
+              <input type="text" id="junta-contacto-nombre" placeholder="Ej: María González (Presidenta)" required>
+            </div>
+            <div>
+              <label for="junta-contacto-telefono">Teléfono de Contacto *</label>
+              <input type="tel" id="junta-contacto-telefono" placeholder="Ej: +56 9 1234 5678" required>
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button type="submit" class="btn" id="btn-submit-junta">Agregar Junta de Vecinos</button>
+            <button type="button" class="btn btn-sec" id="btn-cancelar-junta" style="display:none;" onclick="cancelarEdicionJunta()">Cancelar</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="buscador-barra">
+          <h2>Juntas Registradas</h2>
+          <input type="search" id="buscar-junta" class="buscador-input" placeholder="Buscar por nombre, villa, N°, dirección o contacto..." oninput="renderTablaJuntas()">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>N° JJ.VV.</th>
+                <th>Nombre / Villa</th>
+                <th>Dirección</th>
+                <th>Contacto / Directiva</th>
+                <th>Vigencia</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-juntas"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- PESTAÑA 3: REPORTES Y RESPALDO -->
+    <div id="tab-reportes" class="section">
+      <div class="stats">
+        <div class="stat-box"><span id="st-total">0</span><small>Total Casos</small></div>
+        <div class="stat-box"><span id="st-pendiente" style="color:var(--pendiente)">0</span><small>Pendientes</small></div>
+        <div class="stat-box"><span id="st-gestion" style="color:var(--gestion)">0</span><small>En gestión</small></div>
+        <div class="stat-box"><span id="st-resuelto" style="color:var(--resuelto)">0</span><small>Resueltos</small></div>
+      </div>
+
+      <div class="card">
+        <div class="filtros-grid">
+          <div>
+            <label for="filtro-texto">Buscar palabra clave</label>
+            <input type="search" id="filtro-texto" placeholder="Descripción, villa, calle, contacto..." oninput="renderReportes()">
+          </div>
+          <div>
+            <label for="filtro-junta">Junta de Vecinos</label>
+            <select id="filtro-junta" onchange="renderReportes()">
+              <option value="TODAS">Todas las Juntas</option>
+            </select>
+          </div>
+          <div>
+            <label for="filtro-vigencia">Vigencia JJ.VV.</label>
+            <select id="filtro-vigencia" onchange="renderReportes()">
+              <option value="TODAS">Todas (Vigentes y No vigentes)</option>
+              <option value="Vigente">Solo Vigentes</option>
+              <option value="No vigente">Solo No vigentes</option>
+            </select>
+          </div>
+          <div>
+            <label for="filtro-estado">Estado del Caso</label>
+            <select id="filtro-estado" onchange="renderReportes()">
+              <option value="TODOS">Todos los estados</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="En gestión">En gestión</option>
+              <option value="Resuelto">Resuelto</option>
+            </select>
+          </div>
+          <div>
+            <label for="filtro-desde">Fecha desde</label>
+            <input type="date" id="filtro-desde" onchange="renderReportes()">
+          </div>
+          <div>
+            <label for="filtro-hasta">Fecha hasta</label>
+            <input type="date" id="filtro-hasta" onchange="renderReportes()">
+          </div>
+        </div>
+
+        <div class="filtros-acciones">
+          <button type="button" class="btn btn-clear" onclick="limpiarFiltros()">Limpiar filtros</button>
+          <button type="button" id="btn-exportar-pdf" class="btn btn-pdf" onclick="exportarPDF()">Exportar PDF</button>
+          <button type="button" id="btn-exportar-excel" class="btn btn-excel" onclick="exportarExcel()">Exportar Excel (.xlsx)</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>JJ.VV. / Ubicación / Contacto</th>
+                <th>Categoría</th>
+                <th>Descripción</th>
+                <th>Foto</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-casos"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TARJETA DE RESPALDO Y RESTAURACIÓN JSON -->
+      <div class="card">
+        <h2>Respaldo Manual de Datos (JSON)</h2>
+        <p class="respaldo-texto">
+          Descarga una copia completa de todas las Juntas de Vecinos, casos y fotos en un archivo <strong>.json</strong> para respaldar tus datos o transferirlos entre el celular y el computador.
+        </p>
+        <div class="respaldo-grid">
+          <button type="button" class="btn btn-json" onclick="exportarRespaldoJSON()">Exportar Respaldo (.json)</button>
+          <div class="respaldo-grupo">
+            <select id="modo-importar-json" aria-label="Modo de importación JSON">
+              <option value="combinar">Al importar: Combinar con datos actuales</option>
+              <option value="reemplazar">Al importar: Reemplazar todos los datos</option>
+            </select>
+            <button type="button" class="btn btn-json-import" onclick="document.getElementById('input-importar-json').click()">Importar Respaldo (.json)</button>
+            <input type="file" id="input-importar-json" accept=".json,application/json" style="display:none;" onchange="importarRespaldoJSON(this)">
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
 
 <!-- MODAL: EDITAR CASO EN REPORTES -->
@@ -675,6 +792,13 @@
 
 <script>
   // =========================================================
+  // 0. CLAVE DE ACCESO SIMPLE (CAMBIA ESTA CLAVE POR LA TUYA)
+  // Déjala vacía "" si deseas desactivar la pantalla de bloqueo
+  // =========================================================
+  const CLAVE_ACCESO = "220110";
+  const CLAVE_SESION_KEY = "jjvv_sesion_autorizada";
+
+  // =========================================================
   // 1. CONFIGURACIÓN DE FIREBASE
   // Reemplaza los valores con los de tu proyecto en Firebase
   // =========================================================
@@ -689,6 +813,7 @@
   };
 
   let db = null;
+  let listenersActivos = false;
   const usaFirebase = firebaseConfig.apiKey !== "TU_API_KEY";
 
   if (usaFirebase) {
@@ -703,6 +828,69 @@
   let fotoEditCasoBase64 = "";
 
   document.getElementById("caso-fecha").value = new Date().toISOString().split("T")[0];
+
+  // =========================================================
+  // 1A. CONTROL DE ACCESO SIMPLE
+  // =========================================================
+  function verificarAccesoInicial() {
+    const btnBloquear = document.getElementById("btn-bloquear");
+    if (!CLAVE_ACCESO) {
+      btnBloquear.style.display = "none";
+      desbloquearApp();
+      return;
+    }
+
+    btnBloquear.style.display = "inline-block";
+    if (sessionStorage.getItem(CLAVE_SESION_KEY) === "1") {
+      desbloquearApp();
+    } else {
+      document.getElementById("pantalla-bloqueo").classList.add("activa");
+      document.getElementById("app-contenido").classList.remove("visible");
+      document.getElementById("input-clave").focus();
+    }
+  }
+
+  function desbloquearApp() {
+    document.getElementById("pantalla-bloqueo").classList.remove("activa");
+    document.getElementById("app-contenido").classList.add("visible");
+    document.getElementById("login-error").textContent = "";
+    document.getElementById("input-clave").value = "";
+    iniciarApp();
+  }
+
+  function bloquearApp() {
+    if (!CLAVE_ACCESO) return;
+    sessionStorage.removeItem(CLAVE_SESION_KEY);
+    cerrarModalCaso();
+    cerrarVisorFoto();
+
+    if (usaFirebase && listenersActivos) {
+      db.ref("juntas_vecinos").off();
+      db.ref("registros_casos").off();
+      listenersActivos = false;
+    }
+
+    juntas = {};
+    registros = {};
+    document.getElementById("tabla-juntas").innerHTML = "";
+    document.getElementById("tabla-casos").innerHTML = "";
+    document.getElementById("app-contenido").classList.remove("visible");
+    document.getElementById("pantalla-bloqueo").classList.add("activa");
+    document.getElementById("input-clave").focus();
+  }
+
+  document.getElementById("form-login").addEventListener("submit", e => {
+    e.preventDefault();
+    const ingresada = document.getElementById("input-clave").value;
+    if (ingresada === CLAVE_ACCESO) {
+      sessionStorage.setItem(CLAVE_SESION_KEY, "1");
+      desbloquearApp();
+    } else {
+      document.getElementById("login-error").textContent = "Clave incorrecta. Intenta nuevamente.";
+      document.getElementById("input-clave").value = "";
+      document.getElementById("input-clave").focus();
+    }
+  });
 
   function esc(str) {
     return String(str ?? "").replace(/[&<>"']/g, m => ({
@@ -863,6 +1051,8 @@
   // =========================================================
   function iniciarApp() {
     if (usaFirebase) {
+      if (listenersActivos) return;
+      listenersActivos = true;
       db.ref("juntas_vecinos").on("value", snap => {
         juntas = snap.val() || {};
         actualizarSelectsYTablaJuntas();
@@ -877,6 +1067,7 @@
       juntas = JSON.parse(localStorage.getItem("jjvv_juntas") || "{}");
       registros = JSON.parse(localStorage.getItem("jjvv_registros") || "{}");
       actualizarSelectsYTablaJuntas();
+      mostrarDetalleJunta();
       renderReportes();
     }
   }
@@ -887,8 +1078,124 @@
       localStorage.setItem("jjvv_registros", JSON.stringify(registros));
       return true;
     } catch (err) {
-      alert("Espacio local lleno en el navegador. Conecta Firebase para guardar más fotos sin límite local, o guarda este caso sin foto.");
+      alert("Espacio local lleno en el navegador. Conecta Firebase o guarda un respaldo JSON para liberar registros antiguos.");
       return false;
+    }
+  }
+
+  // =========================================================
+  // 2B. EXPORTAR E IMPORTAR RESPALDO COMPLETO EN JSON
+  // =========================================================
+  function contarCasosTotales(mapaRegistros) {
+    return Object.values(mapaRegistros || {}).reduce((acc, casosJunta) => {
+      return acc + (casosJunta && typeof casosJunta === "object" ? Object.keys(casosJunta).length : 0);
+    }, 0);
+  }
+
+  function exportarRespaldoJSON() {
+    const cantJuntas = Object.keys(juntas).length;
+    const cantCasos = contarCasosTotales(registros);
+    if (cantJuntas === 0 && cantCasos === 0) {
+      return alert("No hay juntas ni casos guardados para respaldar.");
+    }
+
+    const paquete = {
+      app: "Gestion_Diaria_JJVV",
+      version: 1,
+      exportado_en: new Date().toISOString(),
+      juntas_vecinos: juntas,
+      registros_casos: registros
+    };
+
+    const blob = new Blob([JSON.stringify(paquete, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `Respaldo_JJVV_${new Date().toISOString().split("T")[0]}.json`;
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+    URL.revokeObjectURL(url);
+  }
+
+  async function importarRespaldoJSON(input) {
+    const archivo = input.files?.[0];
+    if (!archivo) return;
+
+    try {
+      const texto = await archivo.text();
+      const datos = JSON.parse(texto);
+
+      if (
+        !datos ||
+        typeof datos !== "object" ||
+        typeof datos.juntas_vecinos !== "object" ||
+        Array.isArray(datos.juntas_vecinos) ||
+        typeof datos.registros_casos !== "object" ||
+        Array.isArray(datos.registros_casos)
+      ) {
+        return alert("El archivo seleccionado no es un respaldo válido de esta app.");
+      }
+
+      const nuevasJuntas = datos.juntas_vecinos || {};
+      const nuevosRegistros = datos.registros_casos || {};
+      const cantJ = Object.keys(nuevasJuntas).length;
+      const cantC = contarCasosTotales(nuevosRegistros);
+      const modo = document.getElementById("modo-importar-json").value;
+
+      const detalleModo = modo === "reemplazar"
+        ? "REEMPLAZAR todos los datos actuales por los del respaldo"
+        : "COMBINAR el respaldo con los datos actuales sin borrar lo existente";
+
+      if (!confirm(`El archivo contiene ${cantJ} junta(s) y ${cantC} caso(s).\n\nAcción: ${detalleModo}.\n\n¿Deseas continuar?`)) {
+        return;
+      }
+
+      const juntasPrevias = JSON.parse(JSON.stringify(juntas));
+      const registrosPrevios = JSON.parse(JSON.stringify(registros));
+
+      let juntasFinal = {};
+      let registrosFinal = {};
+
+      if (modo === "reemplazar") {
+        juntasFinal = nuevasJuntas;
+        registrosFinal = nuevosRegistros;
+      } else {
+        juntasFinal = { ...juntas, ...nuevasJuntas };
+        registrosFinal = JSON.parse(JSON.stringify(registros));
+        Object.entries(nuevosRegistros).forEach(([idJunta, casosJunta]) => {
+          if (!casosJunta || typeof casosJunta !== "object") return;
+          registrosFinal[idJunta] = {
+            ...(registrosFinal[idJunta] || {}),
+            ...casosJunta
+          };
+        });
+      }
+
+      if (usaFirebase) {
+        await db.ref().update({
+          juntas_vecinos: juntasFinal,
+          registros_casos: registrosFinal
+        });
+      } else {
+        juntas = juntasFinal;
+        registros = registrosFinal;
+        if (!guardarLocal()) {
+          juntas = juntasPrevias;
+          registros = registrosPrevios;
+          return;
+        }
+        actualizarSelectsYTablaJuntas();
+        mostrarDetalleJunta();
+        renderReportes();
+      }
+
+      alert("Respaldo importado correctamente.");
+    } catch (err) {
+      console.error("Error al importar JSON:", err);
+      alert("No se pudo leer el archivo JSON. Verifica que no esté dañado.");
+    } finally {
+      input.value = "";
     }
   }
 
@@ -1703,7 +2010,6 @@
       const gest = lista.filter(i => i.estado === "En gestión").length;
       const res = lista.filter(i => i.estado === "Resuelto").length;
 
-      // Numerar fotos para enlazar tabla con anexo fotográfico
       let contadorFoto = 0;
       const casosConFoto = [];
       const listaConRef = lista.map(item => {
@@ -1723,7 +2029,6 @@
       const fDesde = document.getElementById("filtro-desde").value || "Inicio";
       const fHasta = document.getElementById("filtro-hasta").value || "Hoy";
 
-      // Encabezado
       doc.setFillColor(30, 64, 175);
       doc.rect(0, 0, 297, 22, "F");
       doc.setTextColor(255, 255, 255);
@@ -1738,7 +2043,6 @@
       doc.setFontSize(8.5);
       doc.text(`Filtros -> Junta: ${txtJunta} | Vigencia: ${txtVigencia} | Estado: ${txtEstado} | Rango: ${fDesde} a ${fHasta}`, 12, 28);
 
-      // Tabla 1: Detalle de casos
       doc.autoTable({
         startY: 32,
         margin: { left: 10, right: 10 },
@@ -1806,7 +2110,6 @@
         }
       });
 
-      // Tabla 2: Resumen por Junta de Vecinos
       const resumen = obtenerResumenPorJunta(lista);
       doc.addPage("a4", "landscape");
       doc.setFillColor(30, 64, 175);
@@ -1850,7 +2153,6 @@
         }
       });
 
-      // Sección 3: Anexo Fotográfico (4 fotos por página en grilla 2x2)
       if (casosConFoto.length > 0) {
         const cardW = 134;
         const cardH = 82;
@@ -1879,7 +2181,6 @@
           doc.setFillColor(248, 250, 252);
           doc.roundedRect(x, y, cardW, cardH, 2, 2, "FD");
 
-          // Foto centrada manteniendo proporción
           const dim = await obtenerDimensionesDataUrl(item.foto);
           const maxImgW = cardW - 8;
           const maxImgH = 54;
@@ -1891,7 +2192,6 @@
 
           doc.addImage(item.foto, "JPEG", imgX, imgY, imgW, imgH);
 
-          // Pie de foto
           doc.setTextColor(30, 64, 175);
           doc.setFont("helvetica", "bold");
           doc.setFontSize(8.5);
@@ -1907,7 +2207,6 @@
         }
       }
 
-      // Numeración de páginas
       const totalPaginas = doc.internal.getNumberOfPages();
       for (let i = 1; i <= totalPaginas; i++) {
         doc.setPage(i);
@@ -1965,7 +2264,7 @@
     btnInstalar.style.display = "none";
   });
 
-  iniciarApp();
+  verificarAccesoInicial();
 </script>
 
 </body>
