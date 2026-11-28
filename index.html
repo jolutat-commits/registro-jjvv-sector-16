@@ -19,8 +19,9 @@
   <!-- jsPDF y AutoTable para exportar reportes a PDF -->
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
-  <!-- Firebase SDK (compat) -->
+  <!-- Firebase SDK (compat: App + Auth + Realtime Database) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
   <style>
@@ -42,16 +43,16 @@
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
 
-    /* Pantalla de bloqueo por clave */
+    /* Pantalla de carga y login con Firebase Auth */
     #pantalla-bloqueo {
       min-height: 100vh;
-      display: none;
+      display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
       background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 55%, #2563eb 100%);
     }
-    #pantalla-bloqueo.activa { display: flex; }
+    #pantalla-bloqueo.oculta { display: none; }
     .login-card {
       background: white;
       width: 100%;
@@ -72,12 +73,32 @@
       color: #64748b;
     }
     .login-card label { text-align: left; }
+    .login-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 0.84rem;
+      color: #475569;
+      text-align: left;
+      cursor: pointer;
+    }
+    .login-check input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+      cursor: pointer;
+    }
     .login-error {
       color: var(--pendiente);
       font-size: 0.84rem;
       font-weight: 600;
-      margin-top: 8px;
+      margin-top: 10px;
       min-height: 18px;
+    }
+    #login-cargando {
+      font-size: 0.9rem;
+      color: #475569;
+      padding: 16px 0;
     }
 
     #app-contenido { display: none; }
@@ -204,7 +225,6 @@
       line-height: 1.7;
     }
 
-    /* Vista previa de foto en formularios */
     .foto-ayuda {
       font-size: 0.78rem;
       color: #64748b;
@@ -230,7 +250,6 @@
       border: 1px solid var(--border);
     }
 
-    /* Miniatura en tabla de reportes */
     .foto-thumb {
       width: 64px;
       height: 48px;
@@ -244,7 +263,6 @@
     .foto-thumb:hover { transform: scale(1.06); }
     .sin-foto { font-size: 0.78rem; color: #94a3b8; }
 
-    /* Bloque de respaldo JSON */
     .respaldo-grid {
       display: flex;
       flex-wrap: wrap;
@@ -406,7 +424,6 @@
       padding: 20px;
     }
 
-    /* Modales */
     .modal-overlay {
       display: none;
       position: fixed;
@@ -466,16 +483,25 @@
 </head>
 <body>
 
-<!-- PANTALLA DE BLOQUEO SIMPLE -->
+<!-- PANTALLA DE INICIO DE SESIÓN CON FIREBASE AUTH -->
 <div id="pantalla-bloqueo">
   <div class="login-card">
     <h1>Gestión de Juntas de Vecinos</h1>
-    <p>Ingresa tu clave personal para acceder a los registros.</p>
-    <form id="form-login">
-      <label for="input-clave">Clave de acceso</label>
-      <input type="password" id="input-clave" placeholder="Escribe tu clave..." autocomplete="current-password" required>
+    <p>Sector 16 · Acceso protegido</p>
+
+    <div id="login-cargando">Verificando sesión...</div>
+
+    <form id="form-login" style="display:none;">
+      <label for="input-clave">Contraseña de acceso</label>
+      <input type="password" id="input-clave" placeholder="Ingresa tu contraseña..." autocomplete="current-password" required>
+
+      <label class="login-check">
+        <input type="checkbox" id="chk-recordar" checked>
+        <span>Mantener sesión abierta en este dispositivo (desmarcar en PC compartido)</span>
+      </label>
+
       <div id="login-error" class="login-error"></div>
-      <button type="submit" class="btn">Ingresar</button>
+      <button type="submit" id="btn-login" class="btn">Ingresar</button>
     </form>
   </div>
 </div>
@@ -486,9 +512,9 @@
   <header>
     <h1>Gestión Diaria de Juntas de Vecinos</h1>
     <div class="header-meta">
-      <div id="badge-modo">Modo Local (Sin Firebase)</div>
+      <div id="badge-modo">Conectado a Firebase (Seguro)</div>
       <button id="btn-instalar-pwa" class="btn-header" type="button">Instalar App</button>
-      <button id="btn-bloquear" class="btn-header btn-header-lock" type="button" onclick="bloquearApp()">Bloquear</button>
+      <button id="btn-cerrar-sesion" class="btn-header btn-header-lock" type="button" onclick="cerrarSesion()">Cerrar sesión</button>
     </div>
   </header>
 
@@ -703,7 +729,7 @@
       <div class="card">
         <h2>Respaldo Manual de Datos (JSON)</h2>
         <p class="respaldo-texto">
-          Descarga una copia completa de todas las Juntas de Vecinos, casos y fotos en un archivo <strong>.json</strong> para respaldar tus datos o transferirlos entre el celular y el computador.
+          Descarga una copia completa de todas las Juntas de Vecinos, casos y fotos en un archivo <strong>.json</strong> como respaldo adicional.
         </p>
         <div class="respaldo-grid">
           <button type="button" class="btn btn-json" onclick="exportarRespaldoJSON()">Exportar Respaldo (.json)</button>
@@ -792,15 +818,7 @@
 
 <script>
   // =========================================================
-  // 0. CLAVE DE ACCESO SIMPLE (CAMBIA ESTA CLAVE POR LA TUYA)
-  // Déjala vacía "" si deseas desactivar la pantalla de bloqueo
-  // =========================================================
-  const CLAVE_ACCESO = "220110";
-  const CLAVE_SESION_KEY = "jjvv_sesion_autorizada";
-
-  // =========================================================
-  // 1. CONFIGURACIÓN DE FIREBASE
-  // Reemplaza los valores con los de tu proyecto en Firebase
+  // 1. CONFIGURACIÓN DE FIREBASE (PROYECTO SECTOR 16)
   // =========================================================
   const firebaseConfig = {
     apiKey: "AIzaSyCBJRnUuDksPJkyW82Q77IUssxyfBk1WFc",
@@ -812,16 +830,14 @@
     appId: "1:286131089072:web:c5049303f1f42d04205575"
   };
 
-  let db = null;
+  // Correo del usuario único (la contraseña nunca se guarda en el código)
+  const CORREO_ACCESO = "acceso@sector16.app";
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.database();
+
   let listenersActivos = false;
-  const usaFirebase = firebaseConfig.apiKey !== "TU_API_KEY";
-
-  if (usaFirebase) {
-    firebase.initializeApp(firebaseConfig);
-    db = firebase.database();
-    document.getElementById("badge-modo").textContent = "Conectado a Firebase (Nube)";
-  }
-
   let juntas = {};
   let registros = {};
   let fotoNuevoCasoBase64 = "";
@@ -830,67 +846,113 @@
   document.getElementById("caso-fecha").value = new Date().toISOString().split("T")[0];
 
   // =========================================================
-  // 1A. CONTROL DE ACCESO SIMPLE
+  // 1A. AUTENTICACIÓN REAL CON FIREBASE AUTH
   // =========================================================
-  function verificarAccesoInicial() {
-    const btnBloquear = document.getElementById("btn-bloquear");
-    if (!CLAVE_ACCESO) {
-      btnBloquear.style.display = "none";
-      desbloquearApp();
-      return;
-    }
+  auth.onAuthStateChanged(user => {
+    const pantallaBloqueo = document.getElementById("pantalla-bloqueo");
+    const appContenido = document.getElementById("app-contenido");
+    const cargando = document.getElementById("login-cargando");
+    const formLogin = document.getElementById("form-login");
 
-    btnBloquear.style.display = "inline-block";
-    if (sessionStorage.getItem(CLAVE_SESION_KEY) === "1") {
-      desbloquearApp();
-    } else {
-      document.getElementById("pantalla-bloqueo").classList.add("activa");
-      document.getElementById("app-contenido").classList.remove("visible");
-      document.getElementById("input-clave").focus();
-    }
-  }
+    cargando.style.display = "none";
 
-  function desbloquearApp() {
-    document.getElementById("pantalla-bloqueo").classList.remove("activa");
-    document.getElementById("app-contenido").classList.add("visible");
-    document.getElementById("login-error").textContent = "";
-    document.getElementById("input-clave").value = "";
-    iniciarApp();
-  }
-
-  function bloquearApp() {
-    if (!CLAVE_ACCESO) return;
-    sessionStorage.removeItem(CLAVE_SESION_KEY);
-    cerrarModalCaso();
-    cerrarVisorFoto();
-
-    if (usaFirebase && listenersActivos) {
-      db.ref("juntas_vecinos").off();
-      db.ref("registros_casos").off();
-      listenersActivos = false;
-    }
-
-    juntas = {};
-    registros = {};
-    document.getElementById("tabla-juntas").innerHTML = "";
-    document.getElementById("tabla-casos").innerHTML = "";
-    document.getElementById("app-contenido").classList.remove("visible");
-    document.getElementById("pantalla-bloqueo").classList.add("activa");
-    document.getElementById("input-clave").focus();
-  }
-
-  document.getElementById("form-login").addEventListener("submit", e => {
-    e.preventDefault();
-    const ingresada = document.getElementById("input-clave").value;
-    if (ingresada === CLAVE_ACCESO) {
-      sessionStorage.setItem(CLAVE_SESION_KEY, "1");
-      desbloquearApp();
-    } else {
-      document.getElementById("login-error").textContent = "Clave incorrecta. Intenta nuevamente.";
+    if (user) {
+      pantallaBloqueo.classList.add("oculta");
+      appContenido.classList.add("visible");
+      document.getElementById("login-error").textContent = "";
       document.getElementById("input-clave").value = "";
+      iniciarListenersFirebase();
+    } else {
+      detenerListenersFirebase();
+      juntas = {};
+      registros = {};
+      cerrarModalCaso();
+      cerrarVisorFoto();
+      document.getElementById("tabla-juntas").innerHTML = "";
+      document.getElementById("tabla-casos").innerHTML = "";
+
+      appContenido.classList.remove("visible");
+      pantallaBloqueo.classList.remove("oculta");
+      formLogin.style.display = "block";
       document.getElementById("input-clave").focus();
     }
   });
+
+  document.getElementById("form-login").addEventListener("submit", async e => {
+    e.preventDefault();
+    const clave = document.getElementById("input-clave").value;
+    const recordar = document.getElementById("chk-recordar").checked;
+    const btn = document.getElementById("btn-login");
+    const errBox = document.getElementById("login-error");
+
+    btn.disabled = true;
+    btn.textContent = "Verificando...";
+    errBox.textContent = "";
+
+    try {
+      const persistencia = recordar
+        ? firebase.auth.Auth.Persistence.LOCAL
+        : firebase.auth.Auth.Persistence.SESSION;
+      await auth.setPersistence(persistencia);
+      await auth.signInWithEmailAndPassword(CORREO_ACCESO, clave);
+    } catch (err) {
+      console.error("Error de acceso:", err);
+      if (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential" || err.code === "auth/invalid-login-credentials") {
+        errBox.textContent = "Contraseña incorrecta. Intenta nuevamente.";
+      } else if (err.code === "auth/too-many-requests") {
+        errBox.textContent = "Demasiados intentos fallidos. Espera unos minutos e intenta otra vez.";
+      } else if (err.code === "auth/network-request-failed") {
+        errBox.textContent = "Sin conexión a internet. Verifica tu red.";
+      } else {
+        errBox.textContent = "No se pudo iniciar sesión (" + (err.code || "error") + ").";
+      }
+      document.getElementById("input-clave").value = "";
+      document.getElementById("input-clave").focus();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Ingresar";
+    }
+  });
+
+  async function cerrarSesion() {
+    try {
+      await auth.signOut();
+    } catch (err) {
+      console.error("Error al cerrar sesión:", err);
+      alert("No se pudo cerrar sesión correctamente.");
+    }
+  }
+
+  function iniciarListenersFirebase() {
+    if (listenersActivos) return;
+    listenersActivos = true;
+
+    const manejarErrorDB = err => {
+      console.error("Error Realtime Database:", err);
+      if (err && String(err.code).toUpperCase().includes("PERMISSION_DENIED")) {
+        alert("Permiso denegado en Firebase. Verifica que el UID publicado en las reglas coincida con tu usuario.");
+      }
+    };
+
+    db.ref("juntas_vecinos").on("value", snap => {
+      juntas = snap.val() || {};
+      actualizarSelectsYTablaJuntas();
+      mostrarDetalleJunta();
+      renderReportes();
+    }, manejarErrorDB);
+
+    db.ref("registros_casos").on("value", snap => {
+      registros = snap.val() || {};
+      renderReportes();
+    }, manejarErrorDB);
+  }
+
+  function detenerListenersFirebase() {
+    if (!listenersActivos) return;
+    db.ref("juntas_vecinos").off();
+    db.ref("registros_casos").off();
+    listenersActivos = false;
+  }
 
   function esc(str) {
     return String(str ?? "").replace(/[&<>"']/g, m => ({
@@ -1047,44 +1109,7 @@
   }
 
   // =========================================================
-  // 2. CARGA DE DATOS (FIREBASE O LOCALSTORAGE)
-  // =========================================================
-  function iniciarApp() {
-    if (usaFirebase) {
-      if (listenersActivos) return;
-      listenersActivos = true;
-      db.ref("juntas_vecinos").on("value", snap => {
-        juntas = snap.val() || {};
-        actualizarSelectsYTablaJuntas();
-        mostrarDetalleJunta();
-        renderReportes();
-      });
-      db.ref("registros_casos").on("value", snap => {
-        registros = snap.val() || {};
-        renderReportes();
-      });
-    } else {
-      juntas = JSON.parse(localStorage.getItem("jjvv_juntas") || "{}");
-      registros = JSON.parse(localStorage.getItem("jjvv_registros") || "{}");
-      actualizarSelectsYTablaJuntas();
-      mostrarDetalleJunta();
-      renderReportes();
-    }
-  }
-
-  function guardarLocal() {
-    try {
-      localStorage.setItem("jjvv_juntas", JSON.stringify(juntas));
-      localStorage.setItem("jjvv_registros", JSON.stringify(registros));
-      return true;
-    } catch (err) {
-      alert("Espacio local lleno en el navegador. Conecta Firebase o guarda un respaldo JSON para liberar registros antiguos.");
-      return false;
-    }
-  }
-
-  // =========================================================
-  // 2B. EXPORTAR E IMPORTAR RESPALDO COMPLETO EN JSON
+  // 2. EXPORTAR E IMPORTAR RESPALDO COMPLETO EN JSON
   // =========================================================
   function contarCasosTotales(mapaRegistros) {
     return Object.values(mapaRegistros || {}).reduce((acc, casosJunta) => {
@@ -1151,9 +1176,6 @@
         return;
       }
 
-      const juntasPrevias = JSON.parse(JSON.stringify(juntas));
-      const registrosPrevios = JSON.parse(JSON.stringify(registros));
-
       let juntasFinal = {};
       let registrosFinal = {};
 
@@ -1172,28 +1194,15 @@
         });
       }
 
-      if (usaFirebase) {
-        await db.ref().update({
-          juntas_vecinos: juntasFinal,
-          registros_casos: registrosFinal
-        });
-      } else {
-        juntas = juntasFinal;
-        registros = registrosFinal;
-        if (!guardarLocal()) {
-          juntas = juntasPrevias;
-          registros = registrosPrevios;
-          return;
-        }
-        actualizarSelectsYTablaJuntas();
-        mostrarDetalleJunta();
-        renderReportes();
-      }
+      await db.ref().update({
+        juntas_vecinos: juntasFinal,
+        registros_casos: registrosFinal
+      });
 
-      alert("Respaldo importado correctamente.");
+      alert("Respaldo importado y sincronizado en la nube correctamente.");
     } catch (err) {
       console.error("Error al importar JSON:", err);
-      alert("No se pudo leer el archivo JSON. Verifica que no esté dañado.");
+      alert("No se pudo importar el archivo JSON. Verifica que no esté dañado y que tengas conexión.");
     } finally {
       input.value = "";
     }
@@ -1202,7 +1211,7 @@
   // =========================================================
   // 3. CREAR, EDITAR Y ELIMINAR JUNTAS DE VECINOS
   // =========================================================
-  document.getElementById("form-junta").addEventListener("submit", e => {
+  document.getElementById("form-junta").addEventListener("submit", async e => {
     e.preventDefault();
     const editId = document.getElementById("junta-edit-id").value;
     const id = editId || ("jjvv_" + Date.now());
@@ -1217,18 +1226,14 @@
       contacto_telefono: document.getElementById("junta-contacto-telefono").value.trim()
     };
 
-    if (usaFirebase) {
-      db.ref("juntas_vecinos/" + id).set(datosJunta);
-    } else {
-      juntas[id] = datosJunta;
-      if (!guardarLocal()) return;
-      actualizarSelectsYTablaJuntas();
-      mostrarDetalleJunta();
-      renderReportes();
+    try {
+      await db.ref("juntas_vecinos/" + id).set(datosJunta);
+      cancelarEdicionJunta();
+      alert(editId ? "Junta de vecinos y contacto actualizados." : "Junta de vecinos guardada correctamente.");
+    } catch (err) {
+      console.error(err);
+      alert("No se pudo guardar la junta de vecinos. Revisa tu conexión.");
     }
-
-    cancelarEdicionJunta();
-    alert(editId ? "Junta de vecinos y contacto actualizados." : "Junta de vecinos guardada correctamente.");
   });
 
   function editarJunta(id) {
@@ -1259,7 +1264,7 @@
     document.getElementById("btn-cancelar-junta").style.display = "none";
   }
 
-  function eliminarJunta(id) {
+  async function eliminarJunta(id) {
     const j = juntas[id];
     if (!j) return;
 
@@ -1274,25 +1279,21 @@
       cancelarEdicionJunta();
     }
 
-    if (usaFirebase) {
+    try {
       const updates = {};
       updates[`juntas_vecinos/${id}`] = null;
       updates[`registros_casos/${id}`] = null;
-      db.ref().update(updates);
-    } else {
-      delete juntas[id];
-      delete registros[id];
-      guardarLocal();
-      actualizarSelectsYTablaJuntas();
-      mostrarDetalleJunta();
-      renderReportes();
+      await db.ref().update(updates);
+    } catch (err) {
+      console.error(err);
+      alert("No se pudo eliminar la junta. Revisa tu conexión.");
     }
   }
 
   // =========================================================
   // 4. GUARDAR CASO DIARIO (CON FOTO OPCIONAL)
   // =========================================================
-  document.getElementById("form-caso").addEventListener("submit", e => {
+  document.getElementById("form-caso").addEventListener("submit", async e => {
     e.preventDefault();
     const idJunta = document.getElementById("caso-junta").value;
     if (!idJunta) return alert("Seleccione una Junta de Vecinos.");
@@ -1306,21 +1307,15 @@
       foto: fotoNuevoCasoBase64 || ""
     };
 
-    if (usaFirebase) {
-      db.ref(`registros_casos/${idJunta}/${idCaso}`).set(nuevoCaso);
-    } else {
-      if (!registros[idJunta]) registros[idJunta] = {};
-      registros[idJunta][idCaso] = nuevoCaso;
-      if (!guardarLocal()) {
-        delete registros[idJunta][idCaso];
-        return;
-      }
-      renderReportes();
+    try {
+      await db.ref(`registros_casos/${idJunta}/${idCaso}`).set(nuevoCaso);
+      document.getElementById("caso-descripcion").value = "";
+      quitarFotoNuevoCaso();
+      alert("Caso registrado correctamente.");
+    } catch (err) {
+      console.error(err);
+      alert("No se pudo guardar el caso. Revisa tu conexión.");
     }
-
-    document.getElementById("caso-descripcion").value = "";
-    quitarFotoNuevoCaso();
-    alert("Caso registrado correctamente.");
   });
 
   // =========================================================
@@ -1349,7 +1344,7 @@
     document.getElementById("modal-editar-caso").classList.remove("open");
   }
 
-  document.getElementById("form-editar-caso").addEventListener("submit", e => {
+  document.getElementById("form-editar-caso").addEventListener("submit", async e => {
     e.preventDefault();
     const idCaso = document.getElementById("edit-caso-id").value;
     const oldJunta = document.getElementById("edit-caso-old-junta").value;
@@ -1363,55 +1358,35 @@
       foto: fotoEditCasoBase64 || ""
     };
 
-    if (usaFirebase) {
+    try {
       if (oldJunta === newJunta) {
-        db.ref(`registros_casos/${newJunta}/${idCaso}`).update(casoActualizado);
+        await db.ref(`registros_casos/${newJunta}/${idCaso}`).update(casoActualizado);
       } else {
         const updates = {};
         updates[`registros_casos/${newJunta}/${idCaso}`] = casoActualizado;
         updates[`registros_casos/${oldJunta}/${idCaso}`] = null;
-        db.ref().update(updates);
+        await db.ref().update(updates);
       }
-    } else {
-      const respaldoOld = registros[oldJunta]?.[idCaso];
-      if (!registros[newJunta]) registros[newJunta] = {};
-      registros[newJunta][idCaso] = casoActualizado;
-      if (oldJunta !== newJunta && registros[oldJunta]) {
-        delete registros[oldJunta][idCaso];
-        if (Object.keys(registros[oldJunta]).length === 0) delete registros[oldJunta];
-      }
-      if (!guardarLocal()) {
-        if (oldJunta !== newJunta) {
-          delete registros[newJunta][idCaso];
-          if (!registros[oldJunta]) registros[oldJunta] = {};
-        }
-        if (respaldoOld) registros[oldJunta][idCaso] = respaldoOld;
-        return;
-      }
-      renderReportes();
+      cerrarModalCaso();
+    } catch (err) {
+      console.error(err);
+      alert("No se pudieron guardar los cambios.");
     }
-
-    cerrarModalCaso();
   });
 
-  function eliminarCasoDesdeModal() {
+  async function eliminarCasoDesdeModal() {
     const idCaso = document.getElementById("edit-caso-id").value;
     const oldJunta = document.getElementById("edit-caso-old-junta").value;
 
     if (!confirm("¿Seguro que deseas eliminar este caso del reporte?")) return;
 
-    if (usaFirebase) {
-      db.ref(`registros_casos/${oldJunta}/${idCaso}`).remove();
-    } else {
-      if (registros[oldJunta]) {
-        delete registros[oldJunta][idCaso];
-        if (Object.keys(registros[oldJunta]).length === 0) delete registros[oldJunta];
-      }
-      guardarLocal();
-      renderReportes();
+    try {
+      await db.ref(`registros_casos/${oldJunta}/${idCaso}`).remove();
+      cerrarModalCaso();
+    } catch (err) {
+      console.error(err);
+      alert("No se pudo eliminar el caso.");
     }
-
-    cerrarModalCaso();
   }
 
   // =========================================================
@@ -1670,17 +1645,15 @@
     document.getElementById("st-resuelto").textContent = res;
   }
 
-  function cambiarEstado(idJunta, idCaso, estadoActual) {
+  async function cambiarEstado(idJunta, idCaso, estadoActual) {
     const siguiente = estadoActual === "Pendiente" ? "En gestión"
                     : estadoActual === "En gestión" ? "Resuelto"
                     : "Pendiente";
-
-    if (usaFirebase) {
-      db.ref(`registros_casos/${idJunta}/${idCaso}/estado`).set(siguiente);
-    } else {
-      registros[idJunta][idCaso].estado = siguiente;
-      guardarLocal();
-      renderReportes();
+    try {
+      await db.ref(`registros_casos/${idJunta}/${idCaso}/estado`).set(siguiente);
+    } catch (err) {
+      console.error(err);
+      alert("No se pudo actualizar el estado.");
     }
   }
 
@@ -2263,8 +2236,6 @@
     eventoInstalacion = null;
     btnInstalar.style.display = "none";
   });
-
-  verificarAccesoInicial();
 </script>
 
 </body>
