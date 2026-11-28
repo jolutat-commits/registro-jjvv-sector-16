@@ -1,0 +1,1972 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1e40af">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="JJ.VV. Casos">
+  <title>Registro Diario - Juntas de Vecinos</title>
+
+  <!-- Manifiesto PWA -->
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+
+  <!-- ExcelJS para exportar Excel con autoajuste, estilos e imágenes -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <!-- jsPDF y AutoTable para exportar reportes a PDF -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <!-- Firebase SDK (compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --primary: #1e40af;
+      --primary-hover: #1e3a8a;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --border: #cbd5e1;
+      --pendiente: #dc2626;
+      --gestion: #d97706;
+      --resuelto: #16a34a;
+      --inactivo: #64748b;
+      --wa: #16a34a;
+      --wa-hover: #15803d;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 16px;
+      text-align: center;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .header-meta {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    #badge-modo {
+      font-size: 0.75rem;
+      background: rgba(255,255,255,0.2);
+      padding: 4px 10px;
+      border-radius: 12px;
+    }
+    #btn-instalar-pwa {
+      display: none;
+      border: 1px solid rgba(255,255,255,0.7);
+      background: white;
+      color: var(--primary);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .tabs {
+      display: flex;
+      background: white;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 14px 8px;
+      border: none;
+      background: none;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    .container { max-width: 1120px; margin: 16px auto; padding: 0 12px; }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    h2 { margin-top: 0; font-size: 1.1rem; color: var(--primary); }
+
+    label { display: block; font-weight: 600; font-size: 0.85rem; margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+    input[type="file"] {
+      padding: 8px;
+      background: #f8fafc;
+      font-size: 0.88rem;
+    }
+    textarea { resize: vertical; min-height: 80px; }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .buscador-barra {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .buscador-barra h2 { margin: 0; }
+    .buscador-input {
+      max-width: 340px;
+      background: #f8fafc;
+    }
+
+    .info-junta {
+      background: #eff6ff;
+      border-left: 4px solid var(--primary);
+      padding: 10px;
+      margin-top: 8px;
+      border-radius: 4px;
+      font-size: 0.9rem;
+      display: none;
+      line-height: 1.7;
+    }
+
+    /* Vista previa de foto en formularios */
+    .foto-ayuda {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 4px;
+    }
+    .foto-preview-box {
+      display: none;
+      margin-top: 10px;
+      padding: 10px;
+      background: #f8fafc;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .foto-preview-box.visible { display: flex; }
+    .foto-preview-box img {
+      max-width: 150px;
+      max-height: 110px;
+      border-radius: 6px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+    }
+
+    /* Miniatura en tabla de reportes */
+    .foto-thumb {
+      width: 64px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: block;
+      transition: transform 0.15s ease;
+    }
+    .foto-thumb:hover { transform: scale(1.06); }
+    .sin-foto { font-size: 0.78rem; color: #94a3b8; }
+
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .btn {
+      margin-top: 14px;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 6px;
+      background: var(--primary);
+      color: white;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .btn-group .btn { margin-top: 0; }
+    .btn:hover { background: var(--primary-hover); }
+    .btn:disabled { opacity: 0.65; cursor: wait; }
+    .btn-sec { background: #64748b; }
+    .btn-sec:hover { background: #475569; }
+    .btn-danger { background: var(--pendiente); }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-excel { background: #15803d; margin-top: 0; width: auto; padding: 10px 16px; font-size: 0.9rem; }
+    .btn-excel:hover { background: #166534; }
+    .btn-pdf { background: #b91c1c; margin-top: 0; width: auto; padding: 10px 16px; font-size: 0.9rem; }
+    .btn-pdf:hover { background: #991b1b; }
+    .btn-clear { background: #e2e8f0; color: var(--text); margin-top: 0; width: auto; padding: 10px 14px; font-size: 0.9rem; }
+    .btn-clear:hover { background: #cbd5e1; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: white;
+      padding: 12px 8px;
+      border-radius: 8px;
+      text-align: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .stat-box span { display: block; font-size: 1.4rem; font-weight: 700; }
+    .stat-box small { font-size: 0.75rem; color: #64748b; }
+
+    .filtros-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 12px;
+    }
+    .filtros-grid label { margin-top: 0; }
+
+    .filtros-acciones {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    @media (max-width: 640px) {
+      .form-grid-2 { grid-template-columns: 1fr; gap: 0; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .buscador-input { max-width: 100%; }
+      .filtros-acciones { justify-content: stretch; }
+      .filtros-acciones .btn { flex: 1; }
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 600; }
+
+    .badge {
+      padding: 3px 8px;
+      border-radius: 12px;
+      color: white;
+      font-size: 0.72rem;
+      font-weight: 600;
+      display: inline-block;
+      white-space: nowrap;
+    }
+    .bg-Pendiente { background: var(--pendiente); }
+    .bg-EnGestion { background: var(--gestion); }
+    .bg-Resuelto { background: var(--resuelto); }
+    .bg-Vigente { background: var(--resuelto); }
+    .bg-NoVigente { background: var(--inactivo); }
+
+    .acciones-celda {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .btn-mini {
+      padding: 5px 8px;
+      font-size: 0.75rem;
+      border: 1px solid var(--border);
+      background: white;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-mini:hover { background: #f1f5f9; }
+    .btn-mini-edit { color: var(--primary); border-color: #93c5fd; }
+    .btn-mini-del { color: var(--pendiente); border-color: #fca5a5; }
+    .btn-mini-wa {
+      background: var(--wa);
+      color: white;
+      border-color: var(--wa);
+      margin-top: 4px;
+    }
+    .btn-mini-wa:hover { background: var(--wa-hover); color: white; }
+
+    .empty-row {
+      text-align: center;
+      color: #64748b;
+      padding: 20px;
+    }
+
+    /* Modales */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-box {
+      background: white;
+      border-radius: 10px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+    }
+    .modal-foto-box {
+      max-width: 760px;
+      text-align: center;
+    }
+    .modal-foto-box img {
+      max-width: 100%;
+      max-height: 68vh;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .visor-caption {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: #334155;
+      text-align: left;
+      background: #f8fafc;
+      padding: 10px;
+      border-radius: 6px;
+      line-height: 1.5;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .modal-header h2 { margin: 0; }
+    .modal-close {
+      border: none;
+      background: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Gestión Diaria de Juntas de Vecinos</h1>
+  <div class="header-meta">
+    <div id="badge-modo">Modo Local (Sin Firebase)</div>
+    <button id="btn-instalar-pwa" type="button">Instalar App</button>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="cambiarTab('registro', this)">Registro Diario</button>
+  <button class="tab-btn" onclick="cambiarTab('juntas', this)">Juntas de Vecinos</button>
+  <button class="tab-btn" onclick="cambiarTab('reportes', this)">Reportes</button>
+</div>
+
+<div class="container">
+
+  <!-- PESTAÑA 1: REGISTRO DIARIO -->
+  <div id="tab-registro" class="section active">
+    <div class="card">
+      <h2>Nuevo Caso Diario</h2>
+      <form id="form-caso">
+        <label for="caso-junta">Junta de Vecinos *</label>
+        <select id="caso-junta" required onchange="mostrarDetalleJunta()">
+          <option value="">-- Seleccione una Junta de Vecinos --</option>
+        </select>
+
+        <div id="info-junta-seleccionada" class="info-junta"></div>
+
+        <label for="caso-fecha">Fecha *</label>
+        <input type="date" id="caso-fecha" required>
+
+        <label for="caso-categoria">Categoría *</label>
+        <select id="caso-categoria" required>
+          <option value="Alumbrado público">Alumbrado público</option>
+          <option value="Seguridad">Seguridad</option>
+          <option value="Aseo y ornato">Aseo y ornato</option>
+          <option value="Infraestructura / Calles">Infraestructura / Calles</option>
+          <option value="Social / Ayuda vecinal">Social / Ayuda vecinal</option>
+          <option value="Otro">Otro</option>
+        </select>
+
+        <label for="caso-estado">Estado *</label>
+        <select id="caso-estado" required>
+          <option value="Pendiente">Pendiente</option>
+          <option value="En gestión">En gestión</option>
+          <option value="Resuelto">Resuelto</option>
+        </select>
+
+        <label for="caso-descripcion">Descripción del caso *</label>
+        <textarea id="caso-descripcion" placeholder="Detalle el problema, dirección exacta o requerimiento..." required></textarea>
+
+        <label for="caso-foto">Foto de respaldo (opcional)</label>
+        <input type="file" id="caso-foto" accept="image/*" onchange="procesarFotoNuevoCaso(this)">
+        <div class="foto-ayuda">Puedes tomar una foto con la cámara o elegir una de la galería. Se optimiza automáticamente.</div>
+        <div id="preview-caso-foto-wrap" class="foto-preview-box">
+          <img id="preview-caso-foto" alt="Vista previa foto del caso">
+          <div>
+            <div id="preview-caso-foto-info" style="font-size:0.8rem; color:#475569; margin-bottom:6px;"></div>
+            <button type="button" class="btn-mini btn-mini-del" onclick="quitarFotoNuevoCaso()">Quitar foto</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn">Guardar Caso</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PESTAÑA 2: MANTENEDOR DE JUNTAS -->
+  <div id="tab-juntas" class="section">
+    <div class="card" id="card-form-junta">
+      <h2 id="titulo-form-junta">Registrar Nueva Junta de Vecinos</h2>
+      <form id="form-junta">
+        <input type="hidden" id="junta-edit-id" value="">
+
+        <div class="form-grid-2">
+          <div>
+            <label for="junta-villa">Villa o Población *</label>
+            <input type="text" id="junta-villa" placeholder="Ej: Villa Los Aromos" required>
+          </div>
+          <div>
+            <label for="junta-numero">Número de Junta de Vecinos *</label>
+            <input type="text" id="junta-numero" placeholder="Ej: N° 15" required>
+          </div>
+        </div>
+
+        <label for="junta-nombre">Nombre de la Junta de Vecinos *</label>
+        <input type="text" id="junta-nombre" placeholder="Ej: Junta de Vecinos Los Aromos" required>
+
+        <div class="form-grid-2">
+          <div>
+            <label for="junta-direccion">Dirección de la Sede / Junta de Vecinos *</label>
+            <input type="text" id="junta-direccion" placeholder="Ej: Av. Principal 1234, esquina Pasaje 2" required>
+          </div>
+          <div>
+            <label for="junta-vigente">Vigencia de la Junta de Vecinos *</label>
+            <select id="junta-vigente" required>
+              <option value="Vigente">Vigente</option>
+              <option value="No vigente">No vigente</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label for="junta-contacto-nombre">Nombre Contacto / Directiva *</label>
+            <input type="text" id="junta-contacto-nombre" placeholder="Ej: María González (Presidenta)" required>
+          </div>
+          <div>
+            <label for="junta-contacto-telefono">Teléfono de Contacto *</label>
+            <input type="tel" id="junta-contacto-telefono" placeholder="Ej: +56 9 1234 5678" required>
+          </div>
+        </div>
+
+        <div class="btn-group">
+          <button type="submit" class="btn" id="btn-submit-junta">Agregar Junta de Vecinos</button>
+          <button type="button" class="btn btn-sec" id="btn-cancelar-junta" style="display:none;" onclick="cancelarEdicionJunta()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="buscador-barra">
+        <h2>Juntas Registradas</h2>
+        <input type="search" id="buscar-junta" class="buscador-input" placeholder="Buscar por nombre, villa, N°, dirección o contacto..." oninput="renderTablaJuntas()">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>N° JJ.VV.</th>
+              <th>Nombre / Villa</th>
+              <th>Dirección</th>
+              <th>Contacto / Directiva</th>
+              <th>Vigencia</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-juntas"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PESTAÑA 3: REPORTES -->
+  <div id="tab-reportes" class="section">
+    <div class="stats">
+      <div class="stat-box"><span id="st-total">0</span><small>Total Casos</small></div>
+      <div class="stat-box"><span id="st-pendiente" style="color:var(--pendiente)">0</span><small>Pendientes</small></div>
+      <div class="stat-box"><span id="st-gestion" style="color:var(--gestion)">0</span><small>En gestión</small></div>
+      <div class="stat-box"><span id="st-resuelto" style="color:var(--resuelto)">0</span><small>Resueltos</small></div>
+    </div>
+
+    <div class="card">
+      <div class="filtros-grid">
+        <div>
+          <label for="filtro-texto">Buscar palabra clave</label>
+          <input type="search" id="filtro-texto" placeholder="Descripción, villa, calle, contacto..." oninput="renderReportes()">
+        </div>
+        <div>
+          <label for="filtro-junta">Junta de Vecinos</label>
+          <select id="filtro-junta" onchange="renderReportes()">
+            <option value="TODAS">Todas las Juntas</option>
+          </select>
+        </div>
+        <div>
+          <label for="filtro-vigencia">Vigencia JJ.VV.</label>
+          <select id="filtro-vigencia" onchange="renderReportes()">
+            <option value="TODAS">Todas (Vigentes y No vigentes)</option>
+            <option value="Vigente">Solo Vigentes</option>
+            <option value="No vigente">Solo No vigentes</option>
+          </select>
+        </div>
+        <div>
+          <label for="filtro-estado">Estado del Caso</label>
+          <select id="filtro-estado" onchange="renderReportes()">
+            <option value="TODOS">Todos los estados</option>
+            <option value="Pendiente">Pendiente</option>
+            <option value="En gestión">En gestión</option>
+            <option value="Resuelto">Resuelto</option>
+          </select>
+        </div>
+        <div>
+          <label for="filtro-desde">Fecha desde</label>
+          <input type="date" id="filtro-desde" onchange="renderReportes()">
+        </div>
+        <div>
+          <label for="filtro-hasta">Fecha hasta</label>
+          <input type="date" id="filtro-hasta" onchange="renderReportes()">
+        </div>
+      </div>
+
+      <div class="filtros-acciones">
+        <button type="button" class="btn btn-clear" onclick="limpiarFiltros()">Limpiar filtros</button>
+        <button type="button" id="btn-exportar-pdf" class="btn btn-pdf" onclick="exportarPDF()">Exportar PDF</button>
+        <button type="button" id="btn-exportar-excel" class="btn btn-excel" onclick="exportarExcel()">Exportar Excel (.xlsx)</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>JJ.VV. / Ubicación / Contacto</th>
+              <th>Categoría</th>
+              <th>Descripción</th>
+              <th>Foto</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-casos"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL: EDITAR CASO EN REPORTES -->
+<div id="modal-editar-caso" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2>Editar Caso Registrado</h2>
+      <button type="button" class="modal-close" onclick="cerrarModalCaso()">&times;</button>
+    </div>
+    <form id="form-editar-caso">
+      <input type="hidden" id="edit-caso-id">
+      <input type="hidden" id="edit-caso-old-junta">
+
+      <label for="edit-caso-junta">Junta de Vecinos *</label>
+      <select id="edit-caso-junta" required></select>
+
+      <label for="edit-caso-fecha">Fecha *</label>
+      <input type="date" id="edit-caso-fecha" required>
+
+      <label for="edit-caso-categoria">Categoría *</label>
+      <select id="edit-caso-categoria" required>
+        <option value="Alumbrado público">Alumbrado público</option>
+        <option value="Seguridad">Seguridad</option>
+        <option value="Aseo y ornato">Aseo y ornato</option>
+        <option value="Infraestructura / Calles">Infraestructura / Calles</option>
+        <option value="Social / Ayuda vecinal">Social / Ayuda vecinal</option>
+        <option value="Otro">Otro</option>
+      </select>
+
+      <label for="edit-caso-estado">Estado *</label>
+      <select id="edit-caso-estado" required>
+        <option value="Pendiente">Pendiente</option>
+        <option value="En gestión">En gestión</option>
+        <option value="Resuelto">Resuelto</option>
+      </select>
+
+      <label for="edit-caso-descripcion">Descripción del caso *</label>
+      <textarea id="edit-caso-descripcion" required></textarea>
+
+      <label for="edit-caso-foto">Foto de respaldo (opcional)</label>
+      <input type="file" id="edit-caso-foto" accept="image/*" onchange="procesarFotoEditCaso(this)">
+      <div id="preview-edit-foto-wrap" class="foto-preview-box">
+        <img id="preview-edit-foto" alt="Foto actual del caso">
+        <div>
+          <div id="preview-edit-foto-info" style="font-size:0.8rem; color:#475569; margin-bottom:6px;"></div>
+          <button type="button" class="btn-mini btn-mini-del" onclick="quitarFotoEditCaso()">Quitar foto</button>
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button type="submit" class="btn">Guardar Cambios</button>
+        <button type="button" class="btn btn-sec" onclick="cerrarModalCaso()">Cancelar</button>
+      </div>
+      <button type="button" class="btn btn-danger" style="margin-top:10px;" onclick="eliminarCasoDesdeModal()">Eliminar este caso</button>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: VISOR AMPLIADO DE FOTO -->
+<div id="modal-ver-foto" class="modal-overlay">
+  <div class="modal-box modal-foto-box">
+    <div class="modal-header">
+      <h2>Foto de Respaldo</h2>
+      <button type="button" class="modal-close" onclick="cerrarVisorFoto()">&times;</button>
+    </div>
+    <img id="visor-foto-img" alt="Foto ampliada del caso">
+    <div id="visor-foto-caption" class="visor-caption"></div>
+  </div>
+</div>
+
+<script>
+  // =========================================================
+  // 1. CONFIGURACIÓN DE FIREBASE
+  // Reemplaza los valores con los de tu proyecto en Firebase
+  // =========================================================
+  const firebaseConfig = {
+    apiKey: "TU_API_KEY",
+    authDomain: "TU_PROYECTO.firebaseapp.com",
+    databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
+    projectId: "TU_PROYECTO",
+    storageBucket: "TU_PROYECTO.appspot.com",
+    messagingSenderId: "000000000000",
+    appId: "1:000000000000:web:000000000000"
+  };
+
+  let db = null;
+  const usaFirebase = firebaseConfig.apiKey !== "TU_API_KEY";
+
+  if (usaFirebase) {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+    document.getElementById("badge-modo").textContent = "Conectado a Firebase (Nube)";
+  }
+
+  let juntas = {};
+  let registros = {};
+  let fotoNuevoCasoBase64 = "";
+  let fotoEditCasoBase64 = "";
+
+  document.getElementById("caso-fecha").value = new Date().toISOString().split("T")[0];
+
+  function esc(str) {
+    return String(str ?? "").replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  function esImagenValida(str) {
+    return typeof str === "string" && str.startsWith("data:image/");
+  }
+
+  function normalizarTexto(str) {
+    return String(str ?? "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function normalizarTelefonoWA(tel) {
+    let digitos = String(tel ?? "").replace(/\D/g, "");
+    if (digitos.length < 8) return "";
+    if (digitos.length === 8) digitos = "569" + digitos;
+    else if (digitos.length === 9 && digitos.startsWith("9")) digitos = "56" + digitos;
+    return digitos;
+  }
+
+  function botonWhatsAppHTML(telefono, mensaje) {
+    const num = normalizarTelefonoWA(telefono);
+    if (!num) return "";
+    const url = `https://wa.me/${num}?text=${encodeURIComponent(mensaje)}`;
+    return `<a class="btn-mini btn-mini-wa" href="${url}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`;
+  }
+
+  // =========================================================
+  // 1B. UTILIDADES DE COMPRESIÓN Y VISOR DE FOTOS
+  // =========================================================
+  function comprimirImagen(archivo, maxLado = 800, calidad = 0.72) {
+    return new Promise((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onerror = () => reject(new Error("No se pudo leer la imagen."));
+      lector.onload = e => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("El archivo no es una imagen válida."));
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxLado || height > maxLado) {
+            if (width >= height) {
+              height = Math.round((height * maxLado) / width);
+              width = maxLado;
+            } else {
+              width = Math.round((width * maxLado) / height);
+              height = maxLado;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", calidad));
+        };
+        img.src = e.target.result;
+      };
+      lector.readAsDataURL(archivo);
+    });
+  }
+
+  function obtenerDimensionesDataUrl(dataUrl) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth || 4, height: img.naturalHeight || 3 });
+      img.onerror = () => resolve({ width: 4, height: 3 });
+      img.src = dataUrl;
+    });
+  }
+
+  function tamanoKBBase64(dataUrl) {
+    const b64 = String(dataUrl).split(",")[1] || "";
+    return Math.round((b64.length * 3) / 4 / 1024);
+  }
+
+  async function procesarFotoNuevoCaso(input) {
+    const archivo = input.files?.[0];
+    if (!archivo) return;
+    try {
+      fotoNuevoCasoBase64 = await comprimirImagen(archivo);
+      document.getElementById("preview-caso-foto").src = fotoNuevoCasoBase64;
+      document.getElementById("preview-caso-foto-info").textContent =
+        `Foto lista (${tamanoKBBase64(fotoNuevoCasoBase64)} KB optimizados)`;
+      document.getElementById("preview-caso-foto-wrap").classList.add("visible");
+    } catch (err) {
+      alert(err.message);
+      quitarFotoNuevoCaso();
+    }
+  }
+
+  function quitarFotoNuevoCaso() {
+    fotoNuevoCasoBase64 = "";
+    document.getElementById("caso-foto").value = "";
+    document.getElementById("preview-caso-foto").removeAttribute("src");
+    document.getElementById("preview-caso-foto-wrap").classList.remove("visible");
+  }
+
+  async function procesarFotoEditCaso(input) {
+    const archivo = input.files?.[0];
+    if (!archivo) return;
+    try {
+      fotoEditCasoBase64 = await comprimirImagen(archivo);
+      mostrarPreviewEditFoto(fotoEditCasoBase64);
+    } catch (err) {
+      alert(err.message);
+      input.value = "";
+    }
+  }
+
+  function mostrarPreviewEditFoto(dataUrl) {
+    const wrap = document.getElementById("preview-edit-foto-wrap");
+    if (esImagenValida(dataUrl)) {
+      document.getElementById("preview-edit-foto").src = dataUrl;
+      document.getElementById("preview-edit-foto-info").textContent =
+        `Foto adjunta (${tamanoKBBase64(dataUrl)} KB)`;
+      wrap.classList.add("visible");
+    } else {
+      document.getElementById("preview-edit-foto").removeAttribute("src");
+      wrap.classList.remove("visible");
+    }
+  }
+
+  function quitarFotoEditCaso() {
+    fotoEditCasoBase64 = "";
+    document.getElementById("edit-caso-foto").value = "";
+    mostrarPreviewEditFoto("");
+  }
+
+  function abrirVisorFoto(idJunta, idCaso) {
+    const caso = registros[idJunta]?.[idCaso];
+    if (!caso || !esImagenValida(caso.foto)) return;
+    const j = juntas[idJunta] || { numero: "-", nombre: "Eliminada", villa_poblacion: "-" };
+
+    document.getElementById("visor-foto-img").src = caso.foto;
+    document.getElementById("visor-foto-caption").innerHTML = `
+      <strong>${esc(j.numero)} - ${esc(j.nombre)}</strong> (${esc(j.villa_poblacion)})<br>
+      <strong>Fecha:</strong> ${esc(caso.fecha)} | <strong>Categoría:</strong> ${esc(caso.categoria)} | <strong>Estado:</strong> ${esc(caso.estado)}<br>
+      <strong>Descripción:</strong> ${esc(caso.descripcion)}
+    `;
+    document.getElementById("modal-ver-foto").classList.add("open");
+  }
+
+  function cerrarVisorFoto() {
+    document.getElementById("modal-ver-foto").classList.remove("open");
+    document.getElementById("visor-foto-img").removeAttribute("src");
+  }
+
+  // =========================================================
+  // 2. CARGA DE DATOS (FIREBASE O LOCALSTORAGE)
+  // =========================================================
+  function iniciarApp() {
+    if (usaFirebase) {
+      db.ref("juntas_vecinos").on("value", snap => {
+        juntas = snap.val() || {};
+        actualizarSelectsYTablaJuntas();
+        mostrarDetalleJunta();
+        renderReportes();
+      });
+      db.ref("registros_casos").on("value", snap => {
+        registros = snap.val() || {};
+        renderReportes();
+      });
+    } else {
+      juntas = JSON.parse(localStorage.getItem("jjvv_juntas") || "{}");
+      registros = JSON.parse(localStorage.getItem("jjvv_registros") || "{}");
+      actualizarSelectsYTablaJuntas();
+      renderReportes();
+    }
+  }
+
+  function guardarLocal() {
+    try {
+      localStorage.setItem("jjvv_juntas", JSON.stringify(juntas));
+      localStorage.setItem("jjvv_registros", JSON.stringify(registros));
+      return true;
+    } catch (err) {
+      alert("Espacio local lleno en el navegador. Conecta Firebase para guardar más fotos sin límite local, o guarda este caso sin foto.");
+      return false;
+    }
+  }
+
+  // =========================================================
+  // 3. CREAR, EDITAR Y ELIMINAR JUNTAS DE VECINOS
+  // =========================================================
+  document.getElementById("form-junta").addEventListener("submit", e => {
+    e.preventDefault();
+    const editId = document.getElementById("junta-edit-id").value;
+    const id = editId || ("jjvv_" + Date.now());
+
+    const datosJunta = {
+      villa_poblacion: document.getElementById("junta-villa").value.trim(),
+      numero: document.getElementById("junta-numero").value.trim(),
+      nombre: document.getElementById("junta-nombre").value.trim(),
+      direccion: document.getElementById("junta-direccion").value.trim(),
+      vigente: document.getElementById("junta-vigente").value,
+      contacto_nombre: document.getElementById("junta-contacto-nombre").value.trim(),
+      contacto_telefono: document.getElementById("junta-contacto-telefono").value.trim()
+    };
+
+    if (usaFirebase) {
+      db.ref("juntas_vecinos/" + id).set(datosJunta);
+    } else {
+      juntas[id] = datosJunta;
+      if (!guardarLocal()) return;
+      actualizarSelectsYTablaJuntas();
+      mostrarDetalleJunta();
+      renderReportes();
+    }
+
+    cancelarEdicionJunta();
+    alert(editId ? "Junta de vecinos y contacto actualizados." : "Junta de vecinos guardada correctamente.");
+  });
+
+  function editarJunta(id) {
+    const j = juntas[id];
+    if (!j) return;
+
+    document.getElementById("junta-edit-id").value = id;
+    document.getElementById("junta-villa").value = j.villa_poblacion || "";
+    document.getElementById("junta-numero").value = j.numero || "";
+    document.getElementById("junta-nombre").value = j.nombre || "";
+    document.getElementById("junta-direccion").value = j.direccion || "";
+    document.getElementById("junta-vigente").value = j.vigente || "Vigente";
+    document.getElementById("junta-contacto-nombre").value = j.contacto_nombre || "";
+    document.getElementById("junta-contacto-telefono").value = j.contacto_telefono || "";
+
+    document.getElementById("titulo-form-junta").textContent = "Editando Junta de Vecinos / Directiva";
+    document.getElementById("btn-submit-junta").textContent = "Guardar Cambios";
+    document.getElementById("btn-cancelar-junta").style.display = "block";
+    document.getElementById("card-form-junta").scrollIntoView({ behavior: "smooth" });
+  }
+
+  function cancelarEdicionJunta() {
+    document.getElementById("form-junta").reset();
+    document.getElementById("junta-edit-id").value = "";
+    document.getElementById("junta-vigente").value = "Vigente";
+    document.getElementById("titulo-form-junta").textContent = "Registrar Nueva Junta de Vecinos";
+    document.getElementById("btn-submit-junta").textContent = "Agregar Junta de Vecinos";
+    document.getElementById("btn-cancelar-junta").style.display = "none";
+  }
+
+  function eliminarJunta(id) {
+    const j = juntas[id];
+    if (!j) return;
+
+    const cantCasos = registros[id] ? Object.keys(registros[id]).length : 0;
+    const mensaje = cantCasos > 0
+      ? `¿Seguro que deseas eliminar "${j.numero} - ${j.nombre}"?\n\nATENCIÓN: Esta junta tiene ${cantCasos} caso(s) registrado(s) que también serán eliminados.`
+      : `¿Seguro que deseas eliminar la junta "${j.numero} - ${j.nombre}"?`;
+
+    if (!confirm(mensaje)) return;
+
+    if (document.getElementById("junta-edit-id").value === id) {
+      cancelarEdicionJunta();
+    }
+
+    if (usaFirebase) {
+      const updates = {};
+      updates[`juntas_vecinos/${id}`] = null;
+      updates[`registros_casos/${id}`] = null;
+      db.ref().update(updates);
+    } else {
+      delete juntas[id];
+      delete registros[id];
+      guardarLocal();
+      actualizarSelectsYTablaJuntas();
+      mostrarDetalleJunta();
+      renderReportes();
+    }
+  }
+
+  // =========================================================
+  // 4. GUARDAR CASO DIARIO (CON FOTO OPCIONAL)
+  // =========================================================
+  document.getElementById("form-caso").addEventListener("submit", e => {
+    e.preventDefault();
+    const idJunta = document.getElementById("caso-junta").value;
+    if (!idJunta) return alert("Seleccione una Junta de Vecinos.");
+
+    const idCaso = "caso_" + Date.now();
+    const nuevoCaso = {
+      fecha: document.getElementById("caso-fecha").value,
+      categoria: document.getElementById("caso-categoria").value,
+      estado: document.getElementById("caso-estado").value,
+      descripcion: document.getElementById("caso-descripcion").value.trim(),
+      foto: fotoNuevoCasoBase64 || ""
+    };
+
+    if (usaFirebase) {
+      db.ref(`registros_casos/${idJunta}/${idCaso}`).set(nuevoCaso);
+    } else {
+      if (!registros[idJunta]) registros[idJunta] = {};
+      registros[idJunta][idCaso] = nuevoCaso;
+      if (!guardarLocal()) {
+        delete registros[idJunta][idCaso];
+        return;
+      }
+      renderReportes();
+    }
+
+    document.getElementById("caso-descripcion").value = "";
+    quitarFotoNuevoCaso();
+    alert("Caso registrado correctamente.");
+  });
+
+  // =========================================================
+  // 5. EDITAR Y ELIMINAR CASOS EN REPORTES (MODAL)
+  // =========================================================
+  function abrirModalEditarCaso(idJunta, idCaso) {
+    const caso = registros[idJunta]?.[idCaso];
+    if (!caso) return;
+
+    document.getElementById("edit-caso-id").value = idCaso;
+    document.getElementById("edit-caso-old-junta").value = idJunta;
+    document.getElementById("edit-caso-junta").value = idJunta;
+    document.getElementById("edit-caso-fecha").value = caso.fecha || "";
+    document.getElementById("edit-caso-categoria").value = caso.categoria || "Otro";
+    document.getElementById("edit-caso-estado").value = caso.estado || "Pendiente";
+    document.getElementById("edit-caso-descripcion").value = caso.descripcion || "";
+
+    document.getElementById("edit-caso-foto").value = "";
+    fotoEditCasoBase64 = esImagenValida(caso.foto) ? caso.foto : "";
+    mostrarPreviewEditFoto(fotoEditCasoBase64);
+
+    document.getElementById("modal-editar-caso").classList.add("open");
+  }
+
+  function cerrarModalCaso() {
+    document.getElementById("modal-editar-caso").classList.remove("open");
+  }
+
+  document.getElementById("form-editar-caso").addEventListener("submit", e => {
+    e.preventDefault();
+    const idCaso = document.getElementById("edit-caso-id").value;
+    const oldJunta = document.getElementById("edit-caso-old-junta").value;
+    const newJunta = document.getElementById("edit-caso-junta").value;
+
+    const casoActualizado = {
+      fecha: document.getElementById("edit-caso-fecha").value,
+      categoria: document.getElementById("edit-caso-categoria").value,
+      estado: document.getElementById("edit-caso-estado").value,
+      descripcion: document.getElementById("edit-caso-descripcion").value.trim(),
+      foto: fotoEditCasoBase64 || ""
+    };
+
+    if (usaFirebase) {
+      if (oldJunta === newJunta) {
+        db.ref(`registros_casos/${newJunta}/${idCaso}`).update(casoActualizado);
+      } else {
+        const updates = {};
+        updates[`registros_casos/${newJunta}/${idCaso}`] = casoActualizado;
+        updates[`registros_casos/${oldJunta}/${idCaso}`] = null;
+        db.ref().update(updates);
+      }
+    } else {
+      const respaldoOld = registros[oldJunta]?.[idCaso];
+      if (!registros[newJunta]) registros[newJunta] = {};
+      registros[newJunta][idCaso] = casoActualizado;
+      if (oldJunta !== newJunta && registros[oldJunta]) {
+        delete registros[oldJunta][idCaso];
+        if (Object.keys(registros[oldJunta]).length === 0) delete registros[oldJunta];
+      }
+      if (!guardarLocal()) {
+        if (oldJunta !== newJunta) {
+          delete registros[newJunta][idCaso];
+          if (!registros[oldJunta]) registros[oldJunta] = {};
+        }
+        if (respaldoOld) registros[oldJunta][idCaso] = respaldoOld;
+        return;
+      }
+      renderReportes();
+    }
+
+    cerrarModalCaso();
+  });
+
+  function eliminarCasoDesdeModal() {
+    const idCaso = document.getElementById("edit-caso-id").value;
+    const oldJunta = document.getElementById("edit-caso-old-junta").value;
+
+    if (!confirm("¿Seguro que deseas eliminar este caso del reporte?")) return;
+
+    if (usaFirebase) {
+      db.ref(`registros_casos/${oldJunta}/${idCaso}`).remove();
+    } else {
+      if (registros[oldJunta]) {
+        delete registros[oldJunta][idCaso];
+        if (Object.keys(registros[oldJunta]).length === 0) delete registros[oldJunta];
+      }
+      guardarLocal();
+      renderReportes();
+    }
+
+    cerrarModalCaso();
+  }
+
+  // =========================================================
+  // 6. INTERFAZ, BUSCADORES Y REPORTES
+  // =========================================================
+  function badgeVigencia(vigente) {
+    const estado = vigente || "Vigente";
+    const clase = estado === "Vigente" ? "bg-Vigente" : "bg-NoVigente";
+    return `<span class="badge ${clase}">${esc(estado)}</span>`;
+  }
+
+  function actualizarSelectsYTablaJuntas() {
+    const selCaso = document.getElementById("caso-junta");
+    const selFiltro = document.getElementById("filtro-junta");
+    const selEditCaso = document.getElementById("edit-caso-junta");
+
+    const valCaso = selCaso.value;
+    const valFiltro = selFiltro.value;
+
+    selCaso.innerHTML = '<option value="">-- Seleccione una Junta de Vecinos --</option>';
+    selFiltro.innerHTML = '<option value="TODAS">Todas las Juntas</option>';
+    selEditCaso.innerHTML = "";
+
+    Object.entries(juntas).forEach(([id, j]) => {
+      const vigencia = j.vigente || "Vigente";
+      const etiquetaNoVigente = vigencia === "No vigente" ? " [No vigente]" : "";
+      const texto = `${j.numero} - ${j.nombre} (${j.villa_poblacion})${etiquetaNoVigente}`;
+
+      selCaso.innerHTML += `<option value="${esc(id)}">${esc(texto)}</option>`;
+      selFiltro.innerHTML += `<option value="${esc(id)}">${esc(texto)}</option>`;
+      selEditCaso.innerHTML += `<option value="${esc(id)}">${esc(texto)}</option>`;
+    });
+
+    if (juntas[valCaso]) selCaso.value = valCaso;
+    if (valFiltro === "TODAS" || juntas[valFiltro]) selFiltro.value = valFiltro;
+
+    renderTablaJuntas();
+  }
+
+  function renderTablaJuntas() {
+    const tbody = document.getElementById("tabla-juntas");
+    const termino = normalizarTexto(document.getElementById("buscar-junta").value.trim());
+    tbody.innerHTML = "";
+
+    const entradas = Object.entries(juntas).filter(([, j]) => {
+      if (!termino) return true;
+      const bolsa = normalizarTexto([
+        j.numero, j.nombre, j.villa_poblacion, j.direccion,
+        j.vigente || "Vigente", j.contacto_nombre, j.contacto_telefono
+      ].join(" "));
+      return bolsa.includes(termino);
+    });
+
+    if (entradas.length === 0) {
+      const msg = Object.keys(juntas).length === 0
+        ? "No hay juntas de vecinos registradas aún."
+        : "No se encontraron juntas de vecinos para esa búsqueda.";
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-row">${msg}</td></tr>`;
+      return;
+    }
+
+    entradas.forEach(([id, j]) => {
+      const direccion = j.direccion || "-";
+      const vigencia = j.vigente || "Vigente";
+      const contactoNombre = j.contacto_nombre || "-";
+      const contactoTel = j.contacto_telefono || "-";
+      const msgWA = `Hola ${contactoNombre}, le escribimos en relación a la Junta de Vecinos ${j.numero} - ${j.nombre} (${j.villa_poblacion}).`;
+
+      tbody.innerHTML += `
+        <tr>
+          <td><strong>${esc(j.numero)}</strong></td>
+          <td><strong>${esc(j.nombre)}</strong><br><small>${esc(j.villa_poblacion)}</small></td>
+          <td>${esc(direccion)}</td>
+          <td>
+            ${esc(contactoNombre)}<br>
+            <small>${esc(contactoTel)}</small><br>
+            ${botonWhatsAppHTML(contactoTel, msgWA)}
+          </td>
+          <td>${badgeVigencia(vigencia)}</td>
+          <td>
+            <div class="acciones-celda">
+              <button class="btn-mini btn-mini-edit" onclick="editarJunta('${esc(id)}')">Editar</button>
+              <button class="btn-mini btn-mini-del" onclick="eliminarJunta('${esc(id)}')">Borrar</button>
+            </div>
+          </td>
+        </tr>`;
+    });
+  }
+
+  function mostrarDetalleJunta() {
+    const id = document.getElementById("caso-junta").value;
+    const box = document.getElementById("info-junta-seleccionada");
+    if (id && juntas[id]) {
+      const j = juntas[id];
+      const msgWA = `Hola ${j.contacto_nombre || ""}, le escribimos por la Junta de Vecinos ${j.numero} - ${j.nombre}.`;
+      box.innerHTML = `
+        <strong>Villa/Población:</strong> ${esc(j.villa_poblacion)} | <strong>N°:</strong> ${esc(j.numero)} ${badgeVigencia(j.vigente)}<br>
+        <strong>Nombre:</strong> ${esc(j.nombre)}<br>
+        <strong>Dirección:</strong> ${esc(j.direccion || "-")}<br>
+        <strong>Contacto directiva:</strong> ${esc(j.contacto_nombre || "-")} (${esc(j.contacto_telefono || "-")})
+        ${botonWhatsAppHTML(j.contacto_telefono, msgWA)}
+      `;
+      box.style.display = "block";
+    } else {
+      box.style.display = "none";
+    }
+  }
+
+  function limpiarFiltros() {
+    document.getElementById("filtro-texto").value = "";
+    document.getElementById("filtro-junta").value = "TODAS";
+    document.getElementById("filtro-vigencia").value = "TODAS";
+    document.getElementById("filtro-estado").value = "TODOS";
+    document.getElementById("filtro-desde").value = "";
+    document.getElementById("filtro-hasta").value = "";
+    renderReportes();
+  }
+
+  function obtenerCasosFiltrados() {
+    const fTexto = normalizarTexto(document.getElementById("filtro-texto").value.trim());
+    const fJunta = document.getElementById("filtro-junta").value;
+    const fVigencia = document.getElementById("filtro-vigencia").value;
+    const fEstado = document.getElementById("filtro-estado").value;
+    const fDesde = document.getElementById("filtro-desde").value;
+    const fHasta = document.getElementById("filtro-hasta").value;
+    const lista = [];
+
+    Object.entries(registros).forEach(([idJunta, casosJunta]) => {
+      if (fJunta !== "TODAS" && fJunta !== idJunta) return;
+
+      const infoJunta = juntas[idJunta] || {
+        numero: "-",
+        nombre: "Eliminada",
+        villa_poblacion: "-",
+        direccion: "-",
+        vigente: "No vigente",
+        contacto_nombre: "-",
+        contacto_telefono: "-"
+      };
+
+      const vigenciaJunta = infoJunta.vigente || "Vigente";
+      if (fVigencia !== "TODAS" && vigenciaJunta !== fVigencia) return;
+
+      Object.entries(casosJunta || {}).forEach(([idCaso, c]) => {
+        if (fEstado !== "TODOS" && c.estado !== fEstado) return;
+        if (fDesde && c.fecha < fDesde) return;
+        if (fHasta && c.fecha > fHasta) return;
+
+        const item = {
+          idJunta,
+          idCaso,
+          numero_jjvv: infoJunta.numero,
+          nombre_jjvv: infoJunta.nombre,
+          villa_poblacion: infoJunta.villa_poblacion,
+          direccion_jjvv: infoJunta.direccion || "-",
+          vigencia_jjvv: vigenciaJunta,
+          contacto_nombre: infoJunta.contacto_nombre || "-",
+          contacto_telefono: infoJunta.contacto_telefono || "-",
+          ...c,
+          foto: esImagenValida(c.foto) ? c.foto : ""
+        };
+
+        if (fTexto) {
+          const bolsa = normalizarTexto([
+            item.fecha, item.numero_jjvv, item.nombre_jjvv, item.villa_poblacion,
+            item.direccion_jjvv, item.contacto_nombre, item.contacto_telefono,
+            item.categoria, item.descripcion, item.estado
+          ].join(" "));
+          if (!bolsa.includes(fTexto)) return;
+        }
+
+        lista.push(item);
+      });
+    });
+
+    return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  }
+
+  function obtenerResumenPorJunta(lista) {
+    const mapa = {};
+    lista.forEach(item => {
+      if (!mapa[item.idJunta]) {
+        mapa[item.idJunta] = {
+          numero_jjvv: item.numero_jjvv,
+          nombre_jjvv: item.nombre_jjvv,
+          villa_poblacion: item.villa_poblacion,
+          direccion_jjvv: item.direccion_jjvv,
+          vigencia_jjvv: item.vigencia_jjvv,
+          contacto_nombre: item.contacto_nombre,
+          contacto_telefono: item.contacto_telefono,
+          total: 0,
+          pendientes: 0,
+          en_gestion: 0,
+          resueltos: 0
+        };
+      }
+      const r = mapa[item.idJunta];
+      r.total++;
+      if (item.estado === "Pendiente") r.pendientes++;
+      else if (item.estado === "En gestión") r.en_gestion++;
+      else if (item.estado === "Resuelto") r.resueltos++;
+    });
+
+    return Object.values(mapa).sort((a, b) =>
+      b.total - a.total || a.nombre_jjvv.localeCompare(b.nombre_jjvv)
+    );
+  }
+
+  function renderReportes() {
+    const lista = obtenerCasosFiltrados();
+    const tbody = document.getElementById("tabla-casos");
+    tbody.innerHTML = "";
+
+    let pend = 0, gest = 0, res = 0;
+
+    if (lista.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-row">No hay casos que coincidan con los filtros seleccionados.</td></tr>';
+    } else {
+      lista.forEach(item => {
+        if (item.estado === "Pendiente") pend++;
+        else if (item.estado === "En gestión") gest++;
+        else if (item.estado === "Resuelto") res++;
+
+        const claseEstado = item.estado === "En gestión" ? "bg-EnGestion" : `bg-${item.estado}`;
+        const msgWA = `Hola ${item.contacto_nombre}, le contactamos por el caso del ${item.fecha} (${item.categoria} - Estado: ${item.estado}) de la JJ.VV. ${item.numero_jjvv} ${item.nombre_jjvv}.`;
+        const celdaFoto = item.foto
+          ? `<img class="foto-thumb" src="${item.foto}" alt="Foto respaldo" title="Clic para ampliar" onclick="abrirVisorFoto('${esc(item.idJunta)}','${esc(item.idCaso)}')">`
+          : `<span class="sin-foto">Sin foto</span>`;
+
+        tbody.innerHTML += `
+          <tr>
+            <td>${esc(item.fecha)}</td>
+            <td>
+              <strong>${esc(item.numero_jjvv)} - ${esc(item.nombre_jjvv)}</strong> ${badgeVigencia(item.vigencia_jjvv)}<br>
+              <small>${esc(item.villa_poblacion)} · ${esc(item.direccion_jjvv)}</small><br>
+              <small><strong>Contacto:</strong> ${esc(item.contacto_nombre)} (${esc(item.contacto_telefono)})</small><br>
+              ${botonWhatsAppHTML(item.contacto_telefono, msgWA)}
+            </td>
+            <td>${esc(item.categoria)}</td>
+            <td>${esc(item.descripcion)}</td>
+            <td>${celdaFoto}</td>
+            <td><span class="badge ${claseEstado}">${esc(item.estado)}</span></td>
+            <td>
+              <div class="acciones-celda">
+                <button class="btn-mini btn-mini-edit" onclick="abrirModalEditarCaso('${esc(item.idJunta)}','${esc(item.idCaso)}')">Editar</button>
+                <button class="btn-mini" onclick="cambiarEstado('${esc(item.idJunta)}','${esc(item.idCaso)}','${esc(item.estado)}')">Avanzar</button>
+              </div>
+            </td>
+          </tr>`;
+      });
+    }
+
+    document.getElementById("st-total").textContent = lista.length;
+    document.getElementById("st-pendiente").textContent = pend;
+    document.getElementById("st-gestion").textContent = gest;
+    document.getElementById("st-resuelto").textContent = res;
+  }
+
+  function cambiarEstado(idJunta, idCaso, estadoActual) {
+    const siguiente = estadoActual === "Pendiente" ? "En gestión"
+                    : estadoActual === "En gestión" ? "Resuelto"
+                    : "Pendiente";
+
+    if (usaFirebase) {
+      db.ref(`registros_casos/${idJunta}/${idCaso}/estado`).set(siguiente);
+    } else {
+      registros[idJunta][idCaso].estado = siguiente;
+      guardarLocal();
+      renderReportes();
+    }
+  }
+
+  // =========================================================
+  // 7. EXPORTAR REPORTE A EXCEL (.XLSX) CON EXCELJS + FOTOS
+  // =========================================================
+  const BORDE_SUAVE = {
+    top:    { style: "thin", color: { argb: "FFCBD5E1" } },
+    left:   { style: "thin", color: { argb: "FFCBD5E1" } },
+    bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+    right:  { style: "thin", color: { argb: "FFCBD5E1" } }
+  };
+
+  function calcularLineasCelda(valor, anchoColumna) {
+    const texto = String(valor ?? "");
+    if (!texto) return 1;
+    const charsPorLinea = Math.max(8, Math.floor((anchoColumna - 2.5) * 0.84));
+    return texto.split(/\r?\n/).reduce((total, parrafo) => {
+      if (parrafo.trim().length === 0) return total + 1;
+      const palabras = parrafo.split(/\s+/);
+      let lineas = 1;
+      let largoActual = 0;
+
+      for (const palabra of palabras) {
+        if (palabra.length > charsPorLinea) {
+          if (largoActual > 0) {
+            lineas++;
+            largoActual = 0;
+          }
+          const trozos = Math.ceil(palabra.length / charsPorLinea);
+          lineas += trozos - 1;
+          largoActual = palabra.length % charsPorLinea || charsPorLinea;
+        } else if (largoActual === 0) {
+          largoActual = palabra.length;
+        } else if (largoActual + 1 + palabra.length <= charsPorLinea) {
+          largoActual += 1 + palabra.length;
+        } else {
+          lineas++;
+          largoActual = palabra.length;
+        }
+      }
+      return total + lineas;
+    }, 0);
+  }
+
+  function calcularAnchoOptimo(col, valores) {
+    if (col.tipo === "foto") return col.minW;
+    let maxLinea = col.header.length;
+    valores.forEach(v => {
+      String(v ?? "").split(/\r?\n/).forEach(linea => {
+        if (linea.length > maxLinea) maxLinea = linea.length;
+      });
+    });
+    return Math.min(col.maxW, Math.max(col.minW, maxLinea + 4));
+  }
+
+  function aplicarEstiloEstado(celda, estado) {
+    const mapa = {
+      "Pendiente":  { fill: "FFFEE2E2", font: "FF991B1B" },
+      "En gestión": { fill: "FFFEF3C7", font: "FF92400E" },
+      "Resuelto":   { fill: "FFDCFCE7", font: "FF166534" }
+    };
+    const estilo = mapa[estado];
+    if (!estilo) return;
+    celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: estilo.fill } };
+    celda.font = { name: "Calibri", size: 11, bold: true, color: { argb: estilo.font } };
+  }
+
+  function aplicarEstiloVigencia(celda, vigencia) {
+    const esVigente = vigencia === "Vigente";
+    celda.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: esVigente ? "FFDCFCE7" : "FFE2E8F0" }
+    };
+    celda.font = {
+      name: "Calibri",
+      size: 11,
+      bold: true,
+      color: { argb: esVigente ? "FF166534" : "FF475569" }
+    };
+  }
+
+  async function construirHojaFormateada(workbook, nombreHoja, columnasDef, filasDatos, opciones = {}) {
+    const ws = workbook.addWorksheet(nombreHoja, {
+      views: [{ state: "frozen", ySplit: 1 }],
+      pageSetup: {
+        orientation: "landscape",
+        paperSize: 9,
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0
+      }
+    });
+
+    ws.columns = columnasDef.map(col => ({
+      header: col.header,
+      key: col.key,
+      width: calcularAnchoOptimo(col, filasDatos.map(f => f[col.key]))
+    }));
+
+    const headerRow = ws.getRow(1);
+    let maxLineasHeader = 1;
+    columnasDef.forEach((col, i) => {
+      const cell = headerRow.getCell(i + 1);
+      const ancho = ws.columns[i].width;
+      const lineas = calcularLineasCelda(col.header, ancho);
+      if (lineas > maxLineasHeader) maxLineasHeader = lineas;
+
+      cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E40AF" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = BORDE_SUAVE;
+    });
+    headerRow.height = Math.max(28, maxLineasHeader * 16 + 10);
+
+    for (let idx = 0; idx < filasDatos.length; idx++) {
+      const filaOriginal = filasDatos[idx];
+      const filaSegura = { ...filaOriginal };
+
+      columnasDef.forEach(col => {
+        if (col.tipo === "foto") {
+          filaSegura[col.key] = esImagenValida(filaOriginal[col.key]) ? "" : "Sin foto";
+        }
+      });
+
+      const row = ws.addRow(filaSegura);
+      let maxLineasFila = 1;
+      let altoMinimoFotoPt = 0;
+      const fondoCebra = idx % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
+
+      for (let i = 0; i < columnasDef.length; i++) {
+        const col = columnasDef[i];
+        const cell = row.getCell(i + 1);
+        const ancho = ws.columns[i].width;
+
+        if (col.tipo !== "foto") {
+          const lineas = calcularLineasCelda(filaSegura[col.key], ancho);
+          if (lineas > maxLineasFila) maxLineasFila = lineas;
+        }
+
+        cell.font = { name: "Calibri", size: 11, color: { argb: "FF1E293B" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fondoCebra } };
+        cell.alignment = {
+          vertical: col.tipo === "foto" ? "middle" : "top",
+          horizontal: col.align || "left",
+          wrapText: true
+        };
+        cell.border = BORDE_SUAVE;
+
+        if (col.tipo === "estado") aplicarEstiloEstado(cell, filaSegura[col.key]);
+        if (col.tipo === "vigencia") aplicarEstiloVigencia(cell, filaSegura[col.key]);
+        if (col.tipo === "numero") {
+          cell.numFmt = "#,##0";
+          if (col.boldNum) cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1E293B" } };
+        }
+        if (col.tipo === "foto") {
+          const dataUrl = filaOriginal[col.key];
+          if (esImagenValida(dataUrl)) {
+            const dim = await obtenerDimensionesDataUrl(dataUrl);
+            const maxW = 92;
+            const maxH = 66;
+            const escala = Math.min(maxW / dim.width, maxH / dim.height, 1);
+            const wPx = Math.round(dim.width * escala);
+            const hPx = Math.round(dim.height * escala);
+            altoMinimoFotoPt = Math.max(altoMinimoFotoPt, Math.ceil(hPx * 0.75) + 14);
+
+            const base64SinPrefijo = dataUrl.split(",")[1];
+            const imageId = workbook.addImage({ base64: base64SinPrefijo, extension: "jpeg" });
+            ws.addImage(imageId, {
+              tl: { col: i + 0.1, row: idx + 1 + 0.1 },
+              ext: { width: wPx, height: hPx },
+              editAs: "oneCell"
+            });
+          } else {
+            cell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF94A3B8" } };
+          }
+        }
+      }
+
+      row.height = Math.max(22, maxLineasFila * 15.5 + 8, altoMinimoFotoPt);
+    }
+
+    ws.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: filasDatos.length + 1, column: columnasDef.length }
+    };
+
+    if (opciones.filaTotal && filasDatos.length > 0) {
+      const ultimaFilaDatos = filasDatos.length + 1;
+      const totalRow = ws.addRow({});
+      const totalIdx = ultimaFilaDatos + 1;
+
+      columnasDef.forEach((col, i) => {
+        const cell = totalRow.getCell(i + 1);
+        const letraCol = ws.getColumn(i + 1).letter;
+
+        if (i === 0) {
+          cell.value = "TOTAL GENERAL";
+        } else if (col.sumar) {
+          const sumaValor = filasDatos.reduce((acc, f) => acc + (Number(f[col.key]) || 0), 0);
+          cell.value = { formula: `SUM(${letraCol}2:${letraCol}${ultimaFilaDatos})`, result: sumaValor };
+          cell.numFmt = "#,##0";
+        } else {
+          cell.value = "";
+        }
+
+        cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1E3A8A" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+        cell.alignment = { vertical: "middle", horizontal: col.align || "left", wrapText: true };
+        cell.border = {
+          top:    { style: "medium", color: { argb: "FF1E40AF" } },
+          left:   { style: "thin",   color: { argb: "FFCBD5E1" } },
+          bottom: { style: "medium", color: { argb: "FF1E40AF" } },
+          right:  { style: "thin",   color: { argb: "FFCBD5E1" } }
+        };
+      });
+
+      totalRow.height = 26;
+      if (opciones.mergeHastaCol) {
+        ws.mergeCells(totalIdx, 1, totalIdx, opciones.mergeHastaCol);
+        totalRow.getCell(1).alignment = { vertical: "middle", horizontal: "right" };
+      }
+    }
+
+    return ws;
+  }
+
+  async function exportarExcel() {
+    const lista = obtenerCasosFiltrados();
+    if (lista.length === 0) return alert("No hay casos para exportar con los filtros actuales.");
+
+    if (typeof ExcelJS === "undefined") {
+      return alert("No se pudo cargar la librería ExcelJS. Verifica tu conexión a internet.");
+    }
+
+    const btn = document.getElementById("btn-exportar-excel");
+    const textoOriginal = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Generando Excel...";
+
+    try {
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "Gestión Diaria de Juntas de Vecinos";
+      workbook.created = new Date();
+
+      const columnasCasos = [
+        { header: "Fecha",                   key: "fecha",             minW: 13, maxW: 15, align: "center" },
+        { header: "Villa / Población",       key: "villa_poblacion",   minW: 18, maxW: 28 },
+        { header: "N° JJ.VV.",               key: "numero_jjvv",       minW: 12, maxW: 16, align: "center" },
+        { header: "Nombre Junta de Vecinos", key: "nombre_jjvv",       minW: 22, maxW: 32 },
+        { header: "Dirección JJ.VV.",        key: "direccion_jjvv",    minW: 22, maxW: 36 },
+        { header: "Vigencia JJ.VV.",         key: "vigencia_jjvv",     minW: 15, maxW: 17, align: "center", tipo: "vigencia" },
+        { header: "Contacto Directiva",      key: "contacto_nombre",   minW: 20, maxW: 28 },
+        { header: "Teléfono Contacto",       key: "contacto_telefono", minW: 17, maxW: 22, align: "center" },
+        { header: "Categoría",               key: "categoria",         minW: 18, maxW: 26 },
+        { header: "Descripción del Caso",    key: "descripcion",       minW: 34, maxW: 56 },
+        { header: "Estado",                  key: "estado",            minW: 14, maxW: 16, align: "center", tipo: "estado" },
+        { header: "Foto Respaldo",           key: "foto",              minW: 17, maxW: 17, align: "center", tipo: "foto" }
+      ];
+
+      await construirHojaFormateada(workbook, "Reporte Casos", columnasCasos, lista);
+
+      const filasResumen = obtenerResumenPorJunta(lista);
+      const columnasResumen = [
+        { header: "N° JJ.VV.",               key: "numero_jjvv",       minW: 12, maxW: 16, align: "center" },
+        { header: "Nombre Junta de Vecinos", key: "nombre_jjvv",       minW: 22, maxW: 32 },
+        { header: "Villa / Población",       key: "villa_poblacion",   minW: 18, maxW: 28 },
+        { header: "Dirección JJ.VV.",        key: "direccion_jjvv",    minW: 22, maxW: 36 },
+        { header: "Vigencia",                key: "vigencia_jjvv",     minW: 14, maxW: 16, align: "center", tipo: "vigencia" },
+        { header: "Contacto Directiva",      key: "contacto_nombre",   minW: 20, maxW: 28 },
+        { header: "Teléfono Contacto",       key: "contacto_telefono", minW: 17, maxW: 22, align: "center" },
+        { header: "Total Casos",             key: "total",             minW: 13, maxW: 15, align: "center", tipo: "numero", boldNum: true, sumar: true },
+        { header: "Pendientes",              key: "pendientes",        minW: 13, maxW: 15, align: "center", tipo: "numero", sumar: true },
+        { header: "En gestión",              key: "en_gestion",        minW: 13, maxW: 15, align: "center", tipo: "numero", sumar: true },
+        { header: "Resueltos",               key: "resueltos",         minW: 13, maxW: 15, align: "center", tipo: "numero", sumar: true }
+      ];
+
+      await construirHojaFormateada(workbook, "Resumen por JJVV", columnasResumen, filasResumen, {
+        filaTotal: true,
+        mergeHastaCol: 7
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `Reporte_JJVV_${new Date().toISOString().split("T")[0]}.xlsx`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      document.body.removeChild(enlace);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error al generar Excel:", err);
+      alert("Ocurrió un error al generar el archivo Excel.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = textoOriginal;
+    }
+  }
+
+  // =========================================================
+  // 8. EXPORTAR REPORTE A PDF CON ANEXO FOTOGRÁFICO
+  // =========================================================
+  async function exportarPDF() {
+    const lista = obtenerCasosFiltrados();
+    if (lista.length === 0) return alert("No hay casos para exportar con los filtros actuales.");
+
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      return alert("No se pudo cargar jsPDF. Verifica tu conexión a internet.");
+    }
+
+    const btn = document.getElementById("btn-exportar-pdf");
+    const textoOriginal = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Generando PDF...";
+
+    try {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const hoy = new Date().toISOString().split("T")[0];
+
+      const pend = lista.filter(i => i.estado === "Pendiente").length;
+      const gest = lista.filter(i => i.estado === "En gestión").length;
+      const res = lista.filter(i => i.estado === "Resuelto").length;
+
+      // Numerar fotos para enlazar tabla con anexo fotográfico
+      let contadorFoto = 0;
+      const casosConFoto = [];
+      const listaConRef = lista.map(item => {
+        if (item.foto) {
+          contadorFoto++;
+          const ref = `Foto #${contadorFoto}`;
+          casosConFoto.push({ ...item, fotoRef: ref });
+          return { ...item, fotoRef: ref };
+        }
+        return { ...item, fotoRef: "Sin foto" };
+      });
+
+      const selJunta = document.getElementById("filtro-junta");
+      const txtJunta = selJunta.options[selJunta.selectedIndex]?.text || "Todas";
+      const txtVigencia = document.getElementById("filtro-vigencia").value;
+      const txtEstado = document.getElementById("filtro-estado").value;
+      const fDesde = document.getElementById("filtro-desde").value || "Inicio";
+      const fHasta = document.getElementById("filtro-hasta").value || "Hoy";
+
+      // Encabezado
+      doc.setFillColor(30, 64, 175);
+      doc.rect(0, 0, 297, 22, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.text("Reporte de Casos - Juntas de Vecinos", 12, 10);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Emitido: ${hoy}  |  Total: ${lista.length}  |  Pendientes: ${pend}  |  En gestión: ${gest}  |  Resueltos: ${res}  |  Con foto: ${casosConFoto.length}`, 12, 17);
+
+      doc.setTextColor(51, 65, 85);
+      doc.setFontSize(8.5);
+      doc.text(`Filtros -> Junta: ${txtJunta} | Vigencia: ${txtVigencia} | Estado: ${txtEstado} | Rango: ${fDesde} a ${fHasta}`, 12, 28);
+
+      // Tabla 1: Detalle de casos
+      doc.autoTable({
+        startY: 32,
+        margin: { left: 10, right: 10 },
+        head: [[
+          "Fecha", "N° / Junta de Vecinos", "Villa / Dirección", "Vigencia",
+          "Contacto Directiva", "Categoría", "Descripción del Caso", "Estado", "Foto"
+        ]],
+        body: listaConRef.map(item => [
+          item.fecha,
+          `${item.numero_jjvv} - ${item.nombre_jjvv}`,
+          `${item.villa_poblacion}\n${item.direccion_jjvv}`,
+          item.vigencia_jjvv,
+          `${item.contacto_nombre}\n${item.contacto_telefono}`,
+          item.categoria,
+          item.descripcion,
+          item.estado,
+          item.fotoRef
+        ]),
+        styles: {
+          fontSize: 8,
+          cellPadding: 2.3,
+          overflow: "linebreak",
+          valign: "top",
+          textColor: [30, 41, 59]
+        },
+        headStyles: {
+          fillColor: [30, 64, 175],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+          halign: "center"
+        },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 19, halign: "center" },
+          1: { cellWidth: 34 },
+          2: { cellWidth: 38 },
+          3: { cellWidth: 19, halign: "center" },
+          4: { cellWidth: 32 },
+          5: { cellWidth: 24 },
+          6: { cellWidth: 73 },
+          7: { cellWidth: 20, halign: "center" },
+          8: { cellWidth: 18, halign: "center" }
+        },
+        didParseCell(data) {
+          if (data.section === "body" && data.column.index === 7) {
+            const v = data.cell.raw;
+            if (v === "Pendiente") { data.cell.styles.fillColor = [254, 226, 226]; data.cell.styles.textColor = [153, 27, 27]; data.cell.styles.fontStyle = "bold"; }
+            else if (v === "En gestión") { data.cell.styles.fillColor = [254, 243, 199]; data.cell.styles.textColor = [146, 64, 14]; data.cell.styles.fontStyle = "bold"; }
+            else if (v === "Resuelto") { data.cell.styles.fillColor = [220, 252, 231]; data.cell.styles.textColor = [22, 101, 52]; data.cell.styles.fontStyle = "bold"; }
+          }
+          if (data.section === "body" && data.column.index === 3) {
+            const esVig = data.cell.raw === "Vigente";
+            data.cell.styles.fillColor = esVig ? [220, 252, 231] : [226, 232, 240];
+            data.cell.styles.textColor = esVig ? [22, 101, 52] : [71, 85, 105];
+            data.cell.styles.fontStyle = "bold";
+          }
+          if (data.section === "body" && data.column.index === 8) {
+            if (String(data.cell.raw).startsWith("Foto")) {
+              data.cell.styles.textColor = [30, 64, 175];
+              data.cell.styles.fontStyle = "bold";
+            } else {
+              data.cell.styles.textColor = [148, 163, 184];
+            }
+          }
+        }
+      });
+
+      // Tabla 2: Resumen por Junta de Vecinos
+      const resumen = obtenerResumenPorJunta(lista);
+      doc.addPage("a4", "landscape");
+      doc.setFillColor(30, 64, 175);
+      doc.rect(0, 0, 297, 18, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13);
+      doc.text("Resumen de Casos por Junta de Vecinos", 12, 11);
+
+      doc.autoTable({
+        startY: 24,
+        margin: { left: 10, right: 10 },
+        head: [[
+          "N° JJ.VV.", "Nombre Junta de Vecinos", "Villa / Población", "Dirección",
+          "Vigencia", "Contacto Directiva", "Total", "Pendientes", "En gestión", "Resueltos"
+        ]],
+        body: resumen.map(r => [
+          r.numero_jjvv, r.nombre_jjvv, r.villa_poblacion, r.direccion_jjvv,
+          r.vigencia_jjvv, `${r.contacto_nombre}\n${r.contacto_telefono}`,
+          r.total, r.pendientes, r.en_gestion, r.resueltos
+        ]),
+        foot: [[
+          "", "", "", "", "", "TOTAL GENERAL", lista.length, pend, gest, res
+        ]],
+        styles: {
+          fontSize: 8.5,
+          cellPadding: 2.5,
+          overflow: "linebreak",
+          valign: "top"
+        },
+        headStyles: { fillColor: [30, 64, 175], textColor: [255, 255, 255], halign: "center" },
+        footStyles: { fillColor: [219, 234, 254], textColor: [30, 58, 138], fontStyle: "bold", halign: "center" },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 20, halign: "center" },
+          4: { cellWidth: 22, halign: "center" },
+          6: { cellWidth: 16, halign: "center", fontStyle: "bold" },
+          7: { cellWidth: 21, halign: "center" },
+          8: { cellWidth: 21, halign: "center" },
+          9: { cellWidth: 20, halign: "center" }
+        }
+      });
+
+      // Sección 3: Anexo Fotográfico (4 fotos por página en grilla 2x2)
+      if (casosConFoto.length > 0) {
+        const cardW = 134;
+        const cardH = 82;
+        const gapX = 9;
+        const gapY = 8;
+
+        for (let i = 0; i < casosConFoto.length; i++) {
+          const posEnPagina = i % 4;
+          if (posEnPagina === 0) {
+            doc.addPage("a4", "landscape");
+            doc.setFillColor(30, 64, 175);
+            doc.rect(0, 0, 297, 18, "F");
+            doc.setTextColor(255, 255, 255);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(13);
+            doc.text("Anexo Fotográfico de Respaldo", 12, 11);
+          }
+
+          const colIdx = posEnPagina % 2;
+          const rowIdx = Math.floor(posEnPagina / 2);
+          const x = 10 + colIdx * (cardW + gapX);
+          const y = 24 + rowIdx * (cardH + gapY);
+          const item = casosConFoto[i];
+
+          doc.setDrawColor(203, 213, 225);
+          doc.setFillColor(248, 250, 252);
+          doc.roundedRect(x, y, cardW, cardH, 2, 2, "FD");
+
+          // Foto centrada manteniendo proporción
+          const dim = await obtenerDimensionesDataUrl(item.foto);
+          const maxImgW = cardW - 8;
+          const maxImgH = 54;
+          const escala = Math.min(maxImgW / dim.width, maxImgH / dim.height);
+          const imgW = dim.width * escala;
+          const imgH = dim.height * escala;
+          const imgX = x + (cardW - imgW) / 2;
+          const imgY = y + 3 + (maxImgH - imgH) / 2;
+
+          doc.addImage(item.foto, "JPEG", imgX, imgY, imgW, imgH);
+
+          // Pie de foto
+          doc.setTextColor(30, 64, 175);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.5);
+          const titulo = `${item.fotoRef} | ${item.fecha} | ${item.numero_jjvv} - ${item.nombre_jjvv} (${item.estado})`;
+          doc.text(doc.splitTextToSize(titulo, cardW - 8).slice(0, 1), x + 4, y + 63);
+
+          doc.setTextColor(51, 65, 85);
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(7.8);
+          const detalle = `${item.categoria} (${item.villa_poblacion}): ${item.descripcion}`;
+          const lineasDetalle = doc.splitTextToSize(detalle, cardW - 8).slice(0, 3);
+          doc.text(lineasDetalle, x + 4, y + 68);
+        }
+      }
+
+      // Numeración de páginas
+      const totalPaginas = doc.internal.getNumberOfPages();
+      for (let i = 1; i <= totalPaginas; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Página ${i} de ${totalPaginas}`, 285, 204, { align: "right" });
+      }
+
+      doc.save(`Reporte_JJVV_${hoy}.pdf`);
+    } catch (err) {
+      console.error("Error al generar PDF:", err);
+      alert("Ocurrió un error al generar el PDF.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = textoOriginal;
+    }
+  }
+
+  // =========================================================
+  // 9. NAVEGACIÓN Y SOPORTE PWA (SERVICE WORKER + INSTALAR)
+  // =========================================================
+  function cambiarTab(nombre, btn) {
+    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.getElementById("tab-" + nombre).classList.add("active");
+    btn.classList.add("active");
+  }
+
+  document.getElementById("modal-editar-caso").addEventListener("click", e => {
+    if (e.target.id === "modal-editar-caso") cerrarModalCaso();
+  });
+  document.getElementById("modal-ver-foto").addEventListener("click", e => {
+    if (e.target.id === "modal-ver-foto") cerrarVisorFoto();
+  });
+
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(err => console.warn("SW:", err));
+    });
+  }
+
+  let eventoInstalacion = null;
+  const btnInstalar = document.getElementById("btn-instalar-pwa");
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    eventoInstalacion = e;
+    btnInstalar.style.display = "inline-block";
+  });
+
+  btnInstalar.addEventListener("click", async () => {
+    if (!eventoInstalacion) return;
+    eventoInstalacion.prompt();
+    await eventoInstalacion.userChoice;
+    eventoInstalacion = null;
+    btnInstalar.style.display = "none";
+  });
+
+  iniciarApp();
+</script>
+
+</body>
+</html>
